@@ -9,7 +9,9 @@ if let i = CommandLine.arguments.firstIndex(of: "--write-icon"), i + 1 < Command
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     AppDelegate.icon().draw(in: NSRect(x: 0, y: 0, width: px, height: px))
     NSGraphicsContext.restoreGraphicsState()
-    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+    do { try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[i + 1])) } catch {
+        FileHandle.standardError.write(Data("cannot write the icon: \(error.localizedDescription)\n".utf8)); exit(1)
+    }
     exit(0)
 }
 

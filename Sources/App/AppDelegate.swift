@@ -5,8 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var server: IPCServer!
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        let test = ProcessInfo.processInfo.environment["LANTERN_TEST"] != nil
-        NSApp.setActivationPolicy(test ? .accessory : .regular)
+        NSApp.setActivationPolicy(Env.isTest ? .accessory : .regular)   // tests: no Dock icon, never takes focus
         NSApp.applicationIconImage = Self.icon()
         controller = Controller()
         controller.applyAppearance()
@@ -16,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationDidBecomeActive(_ n: Notification) { controller?.checkAccess() }   // user may have just flipped the switch in System Settings
     func applicationWillTerminate(_ n: Notification) { server?.stop() }
-    func application(_ app: NSApplication, open urls: [URL]) { controller.open(paths: urls.map { $0.path }, opts: [:], focus: true) }
+    func application(_ app: NSApplication, open urls: [URL]) { controller.open(paths: urls.map { $0.path }, focus: true) }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
 
     @objc func openDoc() { controller.openDialog() }
@@ -46,6 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sub("Edit") { m in
             add(m, "Copy", #selector(NSText.copy(_:)), "c", chain: true)
             add(m, "Select All", #selector(NSText.selectAll(_:)), "a", chain: true)
+        }
+        sub("View") { m in
+            add(m, "Actual Size", #selector(Controller.zoomReset), "0", target: controller)
+            add(m, "Zoom In", #selector(Controller.zoomIn), "=", target: controller)
+            add(m, "Zoom Out", #selector(Controller.zoomOut), "-", target: controller)
         }
         NSApp.mainMenu = main
     }

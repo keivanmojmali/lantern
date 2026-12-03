@@ -5,7 +5,9 @@ const $ = id => document.getElementById(id);
 const cur = () => S.plans.get(S.active);
 
 // ───────── native → web ─────────
-L.setSettings = L.setView = () => {};
+L.setSettings = v => V.setPrefs(v || {});
+// Page zoom scales CSS pixels too; --z lets the title-bar strip stay the height of the native title bar.
+L.setZoom = z => document.documentElement.style.setProperty('--z', String(z > 0 ? z : 1));
 L.update = p => {
   const old = S.plans.get(p.path), parsed = R.parse(p.content);
   if (!old) {
@@ -49,6 +51,7 @@ L.setAccess = denied => {
 // Scroll to (and pulse) a heading, a text snippet or an answer box. Returns "ok <what>" or an error string.
 L.goto = (path, target) => {
   if (path && S.plans.has(path) && path !== S.active) activate(path);
+  if (cur() && cur().kind === 'review') return V.goto(cur(), target);
   const doc = $('docin'), want = String(target || '').trim().replace(/^#+\s*/, '').toLowerCase();
   if (!want) return 'no target';
   const blocks = [...doc.querySelectorAll('.blk')], txt = b => b.textContent.trim().toLowerCase();
@@ -64,6 +67,9 @@ L.goto = (path, target) => {
   setTimeout(() => el.classList.remove('glow'), 4700);
   return 'ok ' + what;
 };
+L.review = r => V.update(r);
+L.reviewDiff = (path, key, d) => V.diff(path, key, d);
+L.reviewNotes = (path, d) => V.notes(path, d);
 L.cmd = c => { if (c === 'closePlan' && S.active) U.post({ t: 'closePlan', path: S.active }); };
 
 // ───────── theme ─────────
@@ -97,6 +103,9 @@ function tabs() {
 }
 function render(follow) {
   const p = cur(), doc = $('docin'), top = $('doc').scrollTop;
+  const rv = !!p && p.kind === 'review';
+  $('doc').hidden = rv; $('rv').hidden = !rv;
+  if (rv) { V.mount(p); return; }
   // a re-render (Claude edited the file) must not eat what the user is typing
   const ae = document.activeElement, typing = ae && ae.classList && ae.classList.contains('ask-ta') ? { id: ae.dataset.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
   if (!p) { doc.innerHTML = '<div class="emptystate">Run <code>lantern plan.md</code> or drop a markdown file here.</div>'; return; }
@@ -114,4 +123,3 @@ document.addEventListener('keydown', e => {
 });
 
 render(false);
-U.post({ t: 'ready' });

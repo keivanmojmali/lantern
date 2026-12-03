@@ -30,7 +30,7 @@ done
 # smoke test: isolated data dir, no window on screen, nothing of yours touched
 T=$(mktemp -d /tmp/lantern-smoke.XXXX); printf '# Smoke\n\n- [x] installed\n' > "$T/p.md"
 export LANTERN_HOME="$T/home" LANTERN_TEST=1 LANTERN_APP="$APP_DIR/Lantern.app"
-if "$BIN_DIR/lantern" open --window "$T/p.md" >/dev/null && sleep 1 && "$BIN_DIR/lantern" list | grep -q p.md; then OK=1; else OK=0; fi
+if "$BIN_DIR/lantern" open "$T/p.md" >/dev/null && sleep 1 && "$BIN_DIR/lantern" list | grep -q p.md; then OK=1; else OK=0; fi
 "$BIN_DIR/lantern" close >/dev/null 2>&1 || true; pkill -f "$APP_DIR/Lantern.app/Contents/MacOS/Lantern" 2>/dev/null || true; rm -rf "$T"
 [[ $OK == 1 ]] || { echo "SMOKE TEST FAILED: installed app did not open a plan"; exit 1; }
 

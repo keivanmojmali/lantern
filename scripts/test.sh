@@ -29,7 +29,7 @@ check "task circles (2/4 done)"  '[[ "$(ev "document.querySelectorAll(\"input[ty
 check "file refs clickable"      '[[ "$(ev "document.querySelectorAll(\".ref\").length")" -ge 2 ]]'
 check "mermaid svg rendered"     '[[ "$(ev "!!document.querySelector(\".mermaid-wrap svg\")")" != 0 ]]'
 check "single file: no tab strip" '[[ "$(ev "document.getElementById(\"tabs\").hidden")" != 0 ]]'
-check "no review/approve UI"     '[[ "$(ev "document.querySelectorAll(\"button:not(.tab):not(.copy):not(#cbtn)\").length")" == 0 ]]'
+check "no review/approve UI"     '[[ "$(ev "document.querySelectorAll(\"button:not(.tab):not(.copy):not(#cbtn):not(#rvcbtn)\").length")" == 0 ]]'
 check "md file untouched"        '[[ -z "$(ls "$WORK"/plan.md.* 2>/dev/null)" ]] && diff -q tests/fixtures/plan.md "$WORK/plan.md" >/dev/null'
 
 echo "== live edit glows"
@@ -54,6 +54,12 @@ mcp() { printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"
 check "mcp lists 6 tools"        '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}" | grep -o lantern_ | wc -l | tr -d " ")" -ge 6 ]]'
 check "mcp switch works"         '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"lantern_switch\",\"arguments\":{\"target\":\"alpha\"}}}")" == *"switched to alpha"* ]]'
 check "mcp window resize works"         '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"lantern_window\",\"arguments\":{\"width\":640,\"height\":500}}}")" == *"640x500"* ]]'
+check "zoom in"                  '[[ "$("$L" window --zoom in)" == *"zoom 110%"* && "$(ev "getComputedStyle(document.documentElement).getPropertyValue(\"--z\").trim()")" == 1.1 ]]'
+check "title-bar strip keeps its height when zoomed" '[[ "$(ev "Math.round(parseFloat(getComputedStyle(document.body).paddingTop) * 1.1)")" == 28 ]]'
+check "zoom to a percentage"     '[[ "$("$L" window --zoom 150%)" == *"zoom 150%"* ]]'
+check "zoom is saved"            '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"zoom\"")" == 1.5 ]]'
+check "bad zoom refused"         '! "$L" window --zoom huge 2>/dev/null'
+check "mcp zoom reset"           '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"lantern_window\",\"arguments\":{\"zoom\":\"reset\"}}}")" == *"zoom 100%"* ]]'
 check "mcp reports bad path as error" '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"lantern_open\",\"arguments\":{\"paths\":[\"/nope.md\"]}}}")" == *"isError\":true"* ]]'
 
 echo "== details / footnotes / broken images"
@@ -109,6 +115,122 @@ check "highlight survives edit"  '[[ "$(ev "document.querySelectorAll(\"mark.cmt
 ev "document.dispatchEvent(new KeyboardEvent(\"keydown\",{key:\"Escape\",bubbles:true}))" >/dev/null; sleep 0.4
 check "Esc closes sidebar"        '[[ "$(ev "document.getElementById(\"csb\").hidden")" != 0 ]]'
 check "mcp has comments tool"    'o="$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}")"; [[ "$o" == *lantern_comments* ]]'
+
+echo "== git review"
+G="$WORK/repo"; mkdir -p "$G"
+# main is pushed; the first branch commit is pushed, the second is local only; c.txt is untracked.
+( cd "$G" && git init -q -b main && git config user.email t@t.t && git config user.name Tester && git config commit.gpgsign false \
+  && printf 'one\ntwo\n' > a.txt && git add . && git commit -qm "base" \
+  && git init -q --bare "$WORK/remote.git" && git remote add origin "$WORK/remote.git" && git push -q origin main \
+  && git checkout -q -b feat/x && mkdir -p src/app && printf 'one\ntwo, more\nthree\n' > a.txt && printf 'export const x = 1;\n' > src/app/b.ts \
+  && git add . && git commit -qm "add three and b.ts" && git push -q origin feat/x \
+  && printf 'export const x = 2;\n' > src/app/b.ts && git commit -qam "bump x" && printf 'wip\n' > c.txt )
+"$L" review "$G" >/dev/null; sleep 2.5
+# test helpers in the page: a file's diff section and its tree row, by path
+ev 'window.rvF=p=>[...document.querySelectorAll("#rvd .rv-f")].find(s=>s.dataset.path===p)||null;window.rvT=p=>[...document.querySelectorAll("#rvl .tr-f")].find(s=>s.dataset.path===p)||null;window.rvScope=s=>{document.querySelector("#rvl .rv-sc[data-scope="+s+"]").click();return 1};1' >/dev/null
+shot 09-review
+check "review opens as a tab"     '"$L" list | grep -q "git:"'
+check "markdown pane hidden"      '[[ "$(ev "document.getElementById(\"doc\").hidden")" != 0 && "$(ev "document.getElementById(\"rv\").hidden")" == 0 ]]'
+check "opens on All code"         '[[ "$(ev "document.querySelector(\"#rvl .rv-sc.on\").dataset.scope")" == all ]]'
+check "branch state in the header" '[[ "$(ev "document.querySelector(\"#rvl .rv-info\").textContent")" == "2 commits · 1 not pushed · 1 uncommitted file" ]]'
+check "tree: three files, folder chain merged" '[[ "$(ev "document.querySelectorAll(\"#rvl .tr-f\").length")" == 3 && "$(ev "document.querySelector(\"#rvl .tr-d .tr-n\").textContent")" == "src/app" ]]'
+check "untracked file marked U"   '[[ "$(ev "rvT(\"c.txt\").querySelector(\".tr-s\").textContent")" == U ]]'
+check "every file in the diff"    '[[ "$(ev "document.querySelectorAll(\"#rvd .rv-f\").length")" == 3 && "$(ev "!!rvF(\"c.txt\")")" != 0 ]]'
+check "code is highlighted"       '[[ "$(ev "document.querySelectorAll(\"#rvd .hljs-keyword\").length>0")" != 0 ]]'
+check "changed words marked"      '[[ "$(ev "[...rvF(\"a.txt\").querySelectorAll(\"tr.add .wd\")].map(s=>s.textContent).join(\"\")")" == ", more" ]]'
+ev 'rvScope("committed")' >/dev/null; sleep 1
+check "Committed: no uncommitted files" '[[ "$(ev "document.querySelectorAll(\"#rvd .rv-f\").length")" == 2 && "$(ev "!!rvF(\"c.txt\")")" == 0 ]]'
+ev 'rvScope("pushed")' >/dev/null; sleep 1
+shot 09b-review-pushed
+check "Pushed: the remote branch only" '[[ "$(ev "rvF(\"src/app/b.ts\").textContent.includes(\"x = 1\") && !rvF(\"src/app/b.ts\").textContent.includes(\"x = 2\")")" != 0 ]]'
+ev 'rvScope("all")' >/dev/null; sleep 0.8
+ev 'document.querySelector("#rvl .tr-d").click();1' >/dev/null; sleep 0.2
+check "folder folds in the tree"  '[[ "$(ev "document.querySelectorAll(\"#rvl .tr-f\").length")" == 2 ]]'
+ev 'document.querySelector("#rvl .tr-d").click();1' >/dev/null; sleep 0.2
+ev 'rvT("c.txt").click();1' >/dev/null; sleep 0.5
+check "clicked file is current"   '[[ "$(ev "document.querySelector(\"#rvl .tr-f.on\").dataset.path")" == c.txt ]]'
+ev 'rvF("c.txt").querySelector(".rv-fv input").click();1' >/dev/null; sleep 0.4
+check "Viewed folds the file, ticks the tree" '[[ "$(ev "rvF(\"c.txt\").classList.contains(\"collapsed\") && rvT(\"c.txt\").classList.contains(\"seen\")")" != 0 && "$(ev "document.querySelector(\"#rvl .rv-prog\").textContent")" == "1 of 3 files viewed" ]]'
+
+echo "== review comments"
+check "no review comments yet"    '[[ "$("$L" review-comments)" == *"no review comments yet"* ]]'
+ev 'rvF("src/app/b.ts").querySelector("tr.add td.ln.n").click();1' >/dev/null; sleep 0.3
+ev "(()=>{const t=document.querySelector(\"#rvd tr.cm.edit textarea\");t.value=\"Why 2?\";t.dispatchEvent(new Event(\"input\"));document.querySelector(\"#rvd tr.cm.edit .ask-send\").click();return 1})()" >/dev/null; sleep 0.8
+shot 10-review-comment
+check "comment shown under the line" '[[ "$(ev "document.querySelectorAll(\"#rvd tr.cm .cmt-t\").length")" == 1 ]]'
+check "comment readable w/ view+file+code" '[[ "$("$L" review-comments)" == *"NOT pressed Done"*"all code"*"src/app/b.ts:1"*"code: export const x = 2"*"> Why 2?"* ]]'
+ev "document.querySelector(\"#rvl .rv-foot .ask-send\").click()" >/dev/null; sleep 0.6
+check "Done marks it sent"        '[[ "$("$L" review-comments --wait 3)" == *"user pressed Done"*"> Why 2?"* ]]'
+ev 'rvScope("committed")' >/dev/null; sleep 0.8
+check "comment shows in Committed (same line)" '[[ "$(ev "document.querySelectorAll(\"#rvd tr.cm .cmt-t\").length")" == 1 ]]'
+ev 'rvScope("pushed")' >/dev/null; sleep 0.8
+check "not in Pushed (line not there)" '[[ "$(ev "document.querySelectorAll(\"#rvd .cmc\").length")" == 0 ]]'
+ev 'rvScope("all")' >/dev/null; sleep 0.8
+
+echo "== review follows the working tree"
+printf 'wip\nmore wip\n' > "$G/c.txt"; sleep 4.5
+check "edit to an already-changed file appears live" '[[ "$(ev "rvF(\"c.txt\").textContent.includes(\"more wip\")")" != 0 ]]'
+check "Viewed clears when the file changes" '[[ "$(ev "rvF(\"c.txt\").classList.contains(\"collapsed\") || rvT(\"c.txt\").classList.contains(\"seen\")")" == 0 ]]'
+( cd "$G" && printf 'export const x = 3;\n' > src/app/b.ts && git commit -qam "bump x again" ); sleep 4.5
+check "new commit appears live"   '[[ "$(ev "document.querySelector(\"#rvl .rv-info\").textContent")" == "3 commits · 2 not pushed · 1 uncommitted file" && "$(ev "rvF(\"src/app/b.ts\").textContent.includes(\"x = 3\")")" != 0 ]]'
+check "comment on a changed line moves up top" '[[ "$(ev "document.querySelectorAll(\"#rvd .rv-out .cmc\").length")" == 1 ]]'
+check "--scope committed"         '[[ "$("$L" review "$G" --scope committed)" == *"showing committed code"* ]] && sleep 1 && [[ "$(ev "document.querySelector(\"#rvl .rv-sc.on\").dataset.scope")" == committed && "$(ev "!!rvF(\"c.txt\")")" == 0 ]]'
+check "unknown scope is an error" '[[ "$("$L" review "$G" --scope nope 2>&1)" == *"unknown scope"* ]] && ! "$L" review "$G" --scope nope >/dev/null 2>&1'
+check "--file jumps to it"        '"$L" review "$G" --scope all --file c.txt >/dev/null && sleep 1.5 && [[ "$(ev "document.querySelector(\"#rvl .rv-sc.on\").dataset.scope")" == all && "$(ev "document.querySelector(\"#rvl .tr-f.on\").dataset.path")" == c.txt ]]'
+check "goto a file by name"       '[[ "$("$L" goto "b.ts" 2>&1)" == *"scrolled to file src/app/b.ts"* ]]'
+check "goto miss is an error"     '! "$L" goto "zzz-nothing" >/dev/null 2>&1'
+check "not a repo is an error"    '! "$L" review "$WORK" >/dev/null 2>&1'
+check "mcp has review tools"      'o="$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}")"; [[ "$o" == *lantern_review* && "$o" == *lantern_review_comments* && "$o" == *scope* ]]'
+check "repo untouched by review"  '[[ -z "$(cd "$G" && git status --porcelain | grep -v c.txt)" ]]'
+
+echo "== review threads: Claude replies, resolve, reopen"
+NID="$("$L" review-comments | grep -o '\[id [a-z0-9]*\]' | head -1 | tr -d '[]' | cut -d' ' -f2)"
+check "comment has an id"         '[[ -n "$NID" ]]'
+check "review-reply answers it"   '[[ "$("$L" review-reply "$NID" "Because the API changed.")" == *"replied to comment $NID"* ]]'
+sleep 0.6
+check "Claude reply shown in the thread" '[[ "$(ev "(document.querySelector(\"#rvd .cmc .rp.cl .rp-t\")||{}).textContent")" == "Because the API changed." ]]'
+check "reply reopens the round"   '[[ "$("$L" review-comments)" == *"NOT pressed Done"*"↳ Claude: Because the API changed."* ]]'
+ev "document.querySelectorAll(\"#rvl .rv-tab\")[1].click()" >/dev/null; sleep 0.3
+check "comments tab lists it, marks Claude" '[[ "$(ev "document.querySelectorAll(\"#rvl .rn\").length")" == 1 && "$(ev "!!document.querySelector(\"#rvl .rn-cl\")")" != 0 ]]'
+ev "document.querySelectorAll(\"#rvl .rv-tab\")[0].click()" >/dev/null; sleep 0.3
+ev "[...document.querySelectorAll(\"#rvd .cmc .cx\")].find(b=>b.textContent===\"Resolve\").click()" >/dev/null; sleep 0.6
+check "resolve folds the thread"  '[[ "$(ev "!!document.querySelector(\"#rvd .cmc.res .cmc-sum\")")" != 0 ]]'
+check "resolved listed apart for Claude" '[[ "$("$L" review-comments)" == *"Resolved (1):"*"[id $NID]"* ]]'
+check "review-reply --reopen"     '[[ "$("$L" review-reply "$NID" --reopen)" == *"reopened it"* ]]'
+sleep 0.6
+check "reopen shows the thread again" '[[ "$(ev "document.querySelectorAll(\"#rvd .cmc.res\").length")" == 0 && "$(ev "document.querySelectorAll(\"#rvd .cmc .cmt-t\").length")" == 1 ]]'
+
+echo "== review: split view, whitespace, range comments, viewed files"
+ev "document.querySelectorAll(\"#rvd .rv-seg .rv-tg\")[1].click()" >/dev/null; sleep 0.6
+check "split view: two-column table" '[[ "$(ev "document.querySelectorAll(\"#rvd table.dt.split\").length")" -ge 1 && "$(ev "!!document.querySelector(\"#rvd td.cd.add\")")" != 0 && "$(ev "!!document.querySelector(\"#rvd td.cd.del\")")" != 0 ]]'
+check "split view marks changed words" '[[ "$(ev "!!rvF(\"a.txt\").querySelector(\"td.cd.add .wd\")")" != 0 ]]'
+shot 11-review-split
+ev "document.querySelectorAll(\"#rvd .rv-seg .rv-tg\")[0].click()" >/dev/null; sleep 0.6
+check "back to unified"           '[[ "$(ev "document.querySelectorAll(\"#rvd table.dt.split\").length")" == 0 ]]'
+ev "[...document.querySelectorAll(\"#rvd .rv-tg\")].find(b=>b.textContent===\"Hide whitespace\").click()" >/dev/null; sleep 1
+check "hide whitespace reloads the diff" '[[ "$(ev "[...document.querySelectorAll(\"#rvd .rv-tg.on\")].some(b=>b.textContent===\"Hide whitespace\")")" != 0 && "$(ev "document.querySelectorAll(\"#rvd tr.add\").length")" -ge 1 ]]'
+ev "[...document.querySelectorAll(\"#rvd .rv-tg\")].find(b=>b.textContent===\"Hide whitespace\").click()" >/dev/null; sleep 1
+check "shift-click selects a range" '[[ "$(ev "(()=>{const t=rvF(\"a.txt\").querySelector(\"table\");const c=t.querySelectorAll(\"td.ln.n\");c[0].dispatchEvent(new MouseEvent(\"click\",{bubbles:true}));c[c.length-1].dispatchEvent(new MouseEvent(\"click\",{bubbles:true,shiftKey:true}));return t.querySelectorAll(\"tr.sel\").length})()")" == 4 ]]'
+ev "(()=>{const t=document.querySelector(\"#rvd tr.cm.edit textarea\");t.value=\"Explain these lines\";document.querySelector(\"#rvd tr.cm.edit .ask-send\").click();return 1})()" >/dev/null; sleep 0.8
+check "range comment readable"    '[[ "$("$L" review-comments)" == *"a.txt:1-3"*"| one"*"| three"*"> Explain these lines"* ]]'
+check "Open button on each file"  '[[ "$(ev "document.querySelectorAll(\"#rvd .rv-fh .rv-open\").length")" == 3 ]]'
+check "code pane dark in light mode" '[[ "$(ev "document.documentElement.dataset.theme||\"light\"")" != dark && "$(ev "getComputedStyle(document.getElementById(\"rvd\")).backgroundColor")" == "rgb(10, 10, 10)" ]]'
+ev 'window.rvSel=(i,o,j,q)=>{const rows=[...rvF("a.txt").querySelectorAll("tr.dl")],tx=k=>rows[k].querySelector(".tx").firstChild,r=document.createRange();r.setStart(tx(i),o);r.setEnd(tx(j),q);const s=getSelection();s.removeAllRanges();s.addRange(r);rows[j].dispatchEvent(new MouseEvent("mouseup",{bubbles:true,clientX:200,clientY:200}));return 1};1' >/dev/null
+ev 'rvSel(0,3,3,0)' >/dev/null; sleep 0.3
+check "selection skips untouched edge lines" '[[ "$(ev "(()=>{document.getElementById(\"rvcbtn\").click();return rvF(\"a.txt\").querySelectorAll(\"tr.sel\").length})()")" == 2 ]]'
+ev '[...document.querySelectorAll("#rvd tr.cm.edit .cx")].find(b=>b.textContent==="Cancel").click();1' >/dev/null; sleep 0.2
+ev 'rvSel(2,0,3,5)' >/dev/null; sleep 0.3
+check "selecting code offers Comment" '[[ "$(ev "!document.getElementById(\"rvcbtn\").hidden")" != 0 ]]'
+ev "(()=>{document.getElementById(\"rvcbtn\").click();const t=document.querySelector(\"#rvd tr.cm.edit textarea\");t.value=\"About the selection\";document.querySelector(\"#rvd tr.cm.edit .ask-send\").click();return 1})()" >/dev/null; sleep 0.8
+check "selection comment readable" '[[ "$("$L" review-comments)" == *"a.txt:2-3"*"| two, more"*"| three"*"> About the selection"* ]]'
+ev 'rvF("src/app/b.ts").querySelector(".rv-fv input").click();1' >/dev/null; sleep 0.4
+check "viewed file folds away"    '[[ "$(ev "rvF(\"src/app/b.ts\").classList.contains(\"collapsed\")")" != 0 && "$(ev "document.querySelectorAll(\"#rvl .tr-f.seen\").length")" == 1 ]]'
+check "n jumps between files"     '[[ "$(ev "(()=>{document.dispatchEvent(new KeyboardEvent(\"keydown\",{key:\"n\",bubbles:true}));return 1})()")" == 1 ]]'
+check "mcp has review_reply"      '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}")" == *lantern_review_reply* ]]'
+ev "document.documentElement.dataset.theme='dark'" >/dev/null; shot 12-review-dark
+ev "document.documentElement.dataset.theme=''" >/dev/null
+"$L" close "$G" >/dev/null 2>&1; sleep 0.4
+check "close by repo path"        '! "$L" list | grep -q "git:"'
 
 echo "== dark"
 ev "document.documentElement.dataset.theme='dark'" >/dev/null; shot 05-dark

@@ -142,6 +142,7 @@ const C = (() => {
 
   function bar() {
     const p = cur(), n = p ? p.comments.length : 0;
+    if (p && p.kind === 'review') { side.hidden = true; barEl.hidden = true; return; }   // reviews have their own sidebar
     side.hidden = !open;
     barEl.hidden = open || !n;
     if (!barEl.hidden) {
@@ -152,10 +153,6 @@ const C = (() => {
     if (open) renderSide();
   }
 
-  const ago = ts => {
-    const s = Math.max(0, Date.now() / 1000 - ts);
-    return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : Math.floor(s / 86400) + 'd ago';
-  };
   const markOf = c => document.querySelector('mark.cmt[data-id="' + c.id + '"]');
 
   function renderSide() {
@@ -174,7 +171,7 @@ const C = (() => {
       const r = U.el('div', { class: 'crow' + (mk ? '' : ' gone'), 'data-id': c.id },
         U.el('div', { class: 'cq' }, '“' + (c.quote.length > 90 ? c.quote.slice(0, 90) + '…' : c.quote) + '”' + (mk ? '' : ' (text changed)')),
         U.el('div', { class: 'ctext', title: 'Click to edit' }, c.text),
-        U.el('div', { class: 'cmeta' }, [c.section, c.ts ? ago(c.ts) : ''].filter(Boolean).join(' · ')));
+        U.el('div', { class: 'cmeta' }, [c.section, c.ts ? U.ago(c.ts) : ''].filter(Boolean).join(' · ')));
       const x = U.el('button', { class: 'cx danger', title: 'Delete' }, '✕');
       x.addEventListener('click', e => { e.stopPropagation(); p.comments = p.comments.filter(y => y !== c); save(p); });
       r.append(x);
