@@ -63,7 +63,7 @@ tools), which the app answers from the same state; `Sources/CLI/Format.swift` tu
 | What | Where |
 | --- | --- |
 | Socket | `~/.lantern/lantern.sock` |
-| Settings (theme, wrap, editor, diff view, whitespace, zoom) | `~/.lantern/settings.db` (SQLite, `Sources/Shared/Settings.swift`) |
+| Settings (theme, wrap, editor, diff view, whitespace, review layout, zoom) | `~/.lantern/settings.db` (SQLite, `Sources/Shared/Settings.swift`) |
 | Answers, comments, review state | `~/.lantern/data/<hash>.{answers,comments,review}.json` (the `dataFolder` setting moves it) |
 
 `LANTERN_HOME` moves all of it (the tests point it at a temp folder). `Env` (`Sources/Shared/Env.swift`) is the only
@@ -81,4 +81,4 @@ Settings without UI are set directly, e.g.
   string concatenation.
 - **Web → native:** `U.post({t, …})`, handled in `Controller+Bridge.swift`. An unknown `t` is logged and ignored.
   Anything that reaches the file system (open a file, change a setting) is checked natively: paths must stay inside the
-  reviewed repo, and settings are limited to `SettingsDB.webWritable`.
+  reviewed repo, and settings are limited to `SettingsDB.webAccepts` (the choices in `webWritable`, the number ranges in `webNumeric`).

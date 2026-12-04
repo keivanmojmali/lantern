@@ -183,6 +183,7 @@ mark.cmt:hover, mark.cmt.pulse { background: color-mix(in srgb, var(--accent) 45
   --rv-hover: #14141414; --rv-sel: #14141424; --rv-accent: #005293;
   --rv-add: #005B35; --rv-mod: #8B5700; --rv-del: #A30034; --rv-unt: #005961;
   --rv-mono: Menlo, ui-monospace, monospace;
+  --tree-w: 260px; --split: 50;   /* the tree's width and the split divider (percent), dragged and saved: review.js */
   flex: 1; min-width: 0; min-height: 0; display: flex; background: var(--rv-bg); color: var(--rv-fg);
 }
 [data-theme=dark] #rv, #rvd {
@@ -199,7 +200,12 @@ mark.cmt:hover, mark.cmt.pulse { background: color-mix(in srgb, var(--accent) 45
 #rv ::-webkit-scrollbar { width: 10px; height: 10px; }
 #rv ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--rv-fg) 22%, transparent); border-radius: 0; }
 #rv ::-webkit-scrollbar-track, #rv ::-webkit-scrollbar-corner { background: transparent; }
-#rvl { flex: none; width: clamp(200px, 30%, 300px); display: flex; flex-direction: column; background: var(--rv-side); border-right: 1px solid var(--rv-border); font-size: 12.5px; }
+#rvl { flex: none; width: var(--tree-w); max-width: 50%; display: flex; flex-direction: column; background: var(--rv-side); border-right: 1px solid var(--rv-border); font-size: 12.5px; }
+/* the tree's edge: drag to resize it (t or the toolbar button hides it) */
+#rvz { flex: none; width: 7px; margin: 0 -4px 0 -3px; position: relative; z-index: 6; cursor: col-resize; }
+#rvz:hover, #rv.drag-tree #rvz { background: linear-gradient(to right, transparent 2.5px, var(--rv-accent) 2.5px 4.5px, transparent 4.5px); }
+#rv.notree #rvl, #rv.notree #rvz { display: none; }
+#rv.drag, #rv.drag * { cursor: col-resize !important; user-select: none; }
 #rvd { flex: 1; min-width: 0; overflow: auto; padding: 0 0 80px; background: var(--rv-bg); color: var(--rv-fg); }
 i.a { color: var(--rv-add); } i.d { color: var(--rv-del); }
 .rv-st { font: 400 11px var(--rv-mono); white-space: nowrap; } .rv-st i { font-style: normal; } .rv-st i + i { margin-left: 5px; }
@@ -255,6 +261,9 @@ i.a { color: var(--rv-add); } i.d { color: var(--rv-del); }
 
 /* right: toolbar */
 .rv-bar { position: sticky; top: 0; z-index: 5; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--rv-bg); border-bottom: 1px solid var(--rv-border); }
+.rv-tg { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; margin-left: -6px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--rv-muted); }
+.rv-tg:hover { background: var(--rv-hover); color: var(--rv-fg); }
+.rv-tg svg { width: 15px; height: 15px; }
 .rv-sum { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--rv-muted); font-size: 12px; margin-right: auto; }
 .rv-sum b { color: var(--rv-fg); font-weight: 600; }
 
@@ -300,20 +309,38 @@ tr.gap td { background: var(--rv-gap); color: var(--rv-muted); font: 400 11.5px/
 tr.gap .gap-n { padding-left: 2ch; }
 tr.gap .gap-c { margin-left: 14px; font-family: var(--rv-mono); opacity: .8; }
 tr.nl td.cd { color: var(--rv-muted); font-style: italic; }
-/* Split: each half is half the file's visible width, or as wide as its own longest line when that is wider (--cwl old
-   side, --cwr new side, in ch, set per file in review.js). A long line then widens only its half and the file scrolls
-   sideways (.rv-fb) instead of cutting the line off; a new file's empty left half stays half the width.
-   --sp-ln is the line-number column; --sp-pad the code cell's padding plus its +/- sign. */
-table.dt.split { --sp-ln: 52px; --sp-pad: calc(18px + 2ch); table-layout: fixed;
-  width: calc(max(50cqw, var(--sp-ln) + var(--sp-pad) + var(--cwl, 0) * 1ch) + max(50cqw, var(--sp-ln) + var(--sp-pad) + var(--cwr, 0) * 1ch)); }
+/* Split: a divider at --split percent of the file's width, each half scrolling sideways on its own. The line numbers
+   stay put; each half's code is shifted left (text-indent) by its scroller's offset (--sxl old side, --sxr new side, in px, set in
+   review.js). The scrollers (.rv-hs) stick to the bottom of the pane while the file is on screen; each one's track is
+   as wide as its half's longest line (--cwl, --cwr in ch, per file) plus --sp-pad, the code cell's padding and its
+   +/- sign. --sp-ln is the line-number column. Wrapped lines never scroll, so the scrollers go. */
+.rv-fb.sp { --sp-ln: 52px; --sp-pad: calc(18px + 2ch); overflow: visible; position: relative; }
+table.dt.split { table-layout: fixed; }
 table.dt.split col.c-ln { width: var(--sp-ln); }
-table.dt.split col.c-l { width: max(50cqw - var(--sp-ln), var(--sp-pad) + var(--cwl, 0) * 1ch); }
-table.dt.split col.c-r { width: max(50cqw - var(--sp-ln), var(--sp-pad) + var(--cwr, 0) * 1ch); }
+table.dt.split col.c-l { width: calc(var(--split) * 1cqw - var(--sp-ln)); }
+table.dt.split col.c-r { width: calc((100 - var(--split)) * 1cqw - var(--sp-ln)); }
 table.dt.split td.ln { width: auto; min-width: 0; }
-table.dt.split td.cd { overflow: hidden; }
+table.dt.split td.cd { overflow: clip; }
+/* comments go on the new code: in split view only the right half can be selected, so a selection never spans both */
+table.dt.split tr.dl > td:nth-child(-n+2) { user-select: none; -webkit-user-select: none; }
+/* Only the code moves, inside its own clipped box right of the +/- sign: a negative text-indent shifts the (one-line,
+   unwrapped) text, and the box's overflow cuts it off at the sign, so it never runs into the sign or the line number.
+   clip, not hidden: a hidden box can still be scrolled, and selecting text (a double-click) would scroll it. */
+html:not([data-wrap=on]) table.dt.split tr.dl:not(.nl) > td.cd > .sg { vertical-align: top; }
+html:not([data-wrap=on]) table.dt.split tr.dl:not(.nl) > td.cd > .tx { display: inline-block; vertical-align: top; width: calc(100% - 2ch); overflow: clip; }
+html:not([data-wrap=on]) table.dt.split tr.dl:not(.nl) > td.cd:nth-child(2) > .tx { text-indent: calc(var(--sxl, 0) * -1px); }
+html:not([data-wrap=on]) table.dt.split tr.dl:not(.nl) > td.cd:nth-child(4) > .tx { text-indent: calc(var(--sxr, 0) * -1px); }
+.rv-hs { position: sticky; bottom: 0; z-index: 3; display: flex; font: 400 12px var(--rv-mono); }
+.rv-hs > div { flex: none; margin-left: var(--sp-ln); overflow-x: auto; overflow-y: hidden; background: color-mix(in srgb, var(--rv-bg) 75%, transparent); }
+.rv-hs > .hs-l { width: calc(var(--split) * 1cqw - var(--sp-ln)); }
+.rv-hs > .hs-r { width: calc((100 - var(--split)) * 1cqw - var(--sp-ln)); }
+.rv-hs i { display: block; height: 1px; }
+.hs-l i { width: calc(var(--sp-pad) + var(--cwl, 0) * 1ch); } .hs-r i { width: calc(var(--sp-pad) + var(--cwr, 0) * 1ch); }
+[data-wrap=on] .rv-hs { display: none; }
+/* the divider: drag it, double-click to center it */
+.rv-sp { position: absolute; top: 0; bottom: 0; left: calc(var(--split) * 1%); width: 9px; margin-left: -4px; z-index: 3; cursor: col-resize; }
+.rv-sp:hover, #rv.drag-split .rv-sp { background: linear-gradient(to right, transparent 3.5px, var(--rv-accent) 3.5px 5.5px, transparent 5.5px); }
 /* Wrap long lines (the Wrap toggle, View ▸ Wrap Long Lines): no sideways scrolling at all */
-[data-wrap=on] table.dt.split { width: 100%; }
-[data-wrap=on] table.dt.split col.c-l, [data-wrap=on] table.dt.split col.c-r { width: auto; }
 [data-wrap=on] td.cd { white-space: pre-wrap; overflow-wrap: anywhere; }
 table.dt.split td.cd + td.ln { border-left: 1px solid var(--rv-border); }
 td.em { background: repeating-linear-gradient(-45deg, transparent 0 5px, var(--rv-hover) 5px 6px); cursor: default; }

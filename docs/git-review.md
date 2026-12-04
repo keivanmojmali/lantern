@@ -44,15 +44,18 @@ keeps its scroll position. A diff that arrives while you are typing a comment wa
 | Do | How |
 | --- | --- |
 | Pick what to show | **All code / Committed / Pushed** in the left column |
+| Hide or show the file tree | The ▯ button at the left of the diff's toolbar, or `t` (saved as `reviewTree`) |
+| Resize the file tree | Drag its right edge (up to half the review's width); double-click the edge for the default width (saved as `reviewTreeWidth`) |
 | Go to a file | Click it in the tree (the file at the top of the diff is highlighted as you scroll); `n` / `p` for the next / previous file |
 | Fold a folder | Click it in the tree. A folder holding only one folder shows as one row (`src/app`) |
 | Mark a file viewed | **Viewed** in its header, or `v` for the current file. It folds away and is ticked in the tree, and unticks itself when that file's diff changes |
 | Fold a file | Click its header |
 | Unified or split diff | **Layout: Unified / Split** in the settings drawer: the gear right of the zoom control, or ⌘, (saved as the `diffView` setting) |
 | Ignore whitespace-only changes | **Hide whitespace** in the settings drawer (git `-w`; saved as `diffWhitespace`) |
-| Read a long line | Scroll the file sideways (shift+wheel or a trackpad swipe), in unified or split view. **Wrap long lines** in the settings drawer (or ⌥⌘Z) wraps lines instead; it is the same `wrap` setting as the markdown code blocks |
+| Resize the split halves | Drag the line between them; double-click it to center it. Every file follows (saved as `diffSplit`, 20–80%) |
+| Read a long line | Unified: scroll the file sideways (shift+wheel or a trackpad swipe). Split: each half scrolls on its own, with the scrollbar under it or a swipe over it, and the line numbers stay put. **Wrap long lines** in the settings drawer (or ⌥⌘Z) wraps lines instead; it is the same `wrap` setting as the markdown code blocks |
 | Open a file in your editor | **Open** next to its name (at its first change), or alt-click a line number (at that line) |
-| Comment on lines | Select the code and press **💬 Comment**: it covers every line the selection takes text from (same file) |
+| Comment on lines | Select the code (one word or many lines) and press **💬 Comment**: it covers every line the selection takes text from (same file). In split view only the new code, the right half, can be selected |
 | Comment on a line | Click its line number |
 | Comment on a range | Click the first line number, shift-click the last (same file) |
 | Reply, resolve, edit, delete | Buttons on the comment |
@@ -66,9 +69,12 @@ The diff is always dark, in an editor's high-contrast palette: changed lines get
 gutter) so the syntax colors carry the code. The file tree follows the theme. Lantern's own themes keep that palette; the other dark themes (Solarized Dark, Nord,
 Dracula) lend the diff their own background and syntax colors.
 
-In split view each half is half the file's width, or as wide as its own longest line when that is wider (`D.sideWidths`,
-tabs at 4). A long line widens only its half and the file scrolls sideways instead of cutting it off; a new file's empty
-left half stays half the width, so its code starts in view.
+In split view the divider stays where you put it (half the width by default) in every file, and the file itself never
+scrolls sideways. Each half scrolls on its own: its code slides under its line numbers and +/- signs, which stay put.
+Each file has a scrollbar under each half, pinned to the bottom of the pane while the file is on screen and as long as
+that half's longest line (`D.sideWidths`, tabs at 4). A sideways swipe or shift+wheel scrolls the half under the
+pointer. Vertical scrolling is shared, so the two sides stay row-aligned. Where each file's halves were scrolled to
+survives a live refresh, folding and unfolding. With **Wrap long lines** on, nothing scrolls sideways and the scrollbars go.
 
 The editor used is the `editor` setting (a shell template with `{path}` and `{line}`), else VS Code's `code` CLI, else
 the default app for the file. Only files inside the reviewed repo can be opened.

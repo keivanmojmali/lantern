@@ -222,6 +222,18 @@ const D = (() => {
     return { old, new: neu };
   }
 
+  /**
+   * The review layout the user drags, each as [min, max, default]: split is where the split view's divider sits, in
+   * percent of the file's width (past 20/80 one half is too thin to read); tree is the file tree's width in CSS pixels.
+   * The native settings refuse anything outside the same ranges (SettingsDB.webNumeric).
+   */
+  const LAYOUT = { split: [20, 80, 50], tree: [160, 600, 260] };
+  /** A layout value from a setting or a drag, clamped to its range (rounded to 0.1); the default when it isn't a number. */
+  function layoutValue(k, v) {
+    const [min, max, def] = LAYOUT[k], n = typeof v === 'number' ? v : parseFloat(v);
+    return Number.isFinite(n) ? Math.round(Math.min(max, Math.max(min, n)) * 10) / 10 : def;
+  }
+
   /** The view a comment belongs to. Older versions keyed comments by a commit sha or ALL (committed), or WIP (all). */
   function noteScope(n) {
     if (SCOPES.includes(n.sha)) return n.sha;
@@ -229,6 +241,6 @@ const D = (() => {
   }
 
   return { LANG, MAX_CODE_CHARS, MAX_CODE_LINES, SCOPES, langFor, parsePatch, splitRows, hash, fileKey, hiddenBefore, fileTree,
-    wordDiff, markWords, rangeCode, noteMatches, noteScope, lineWidth, sideWidths };
+    wordDiff, markWords, rangeCode, noteMatches, noteScope, lineWidth, sideWidths, LAYOUT, layoutValue };
 })();
 if (typeof module !== 'undefined') module.exports = D;

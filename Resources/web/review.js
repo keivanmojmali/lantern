@@ -15,6 +15,13 @@ const V = (() => {
   const JUMP_SETTLE_MS = 900;
   /** Tree indentation per folder level, in pixels. */
   const TREE_INDENT = 12;
+  /** Dragging the file tree wider stops at this share of the review, so the diff keeps room. */
+  const TREE_MAX_SHARE = 0.5;
+  /** A wheel event in lines (deltaMode 1) is this many pixels: one diff row. */
+  const WHEEL_LINE_PX = 18;
+  /** The toolbar button that hides and shows the file tree: a window with a sidebar. */
+  const TREE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">' +
+    '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M6 2.5v11"/></svg>';
   const CLAUDE = 'claude', YOU = 'you';
   const SCOPE_LABEL = { all: 'All code', committed: 'Committed', pushed: 'Pushed' };
   const SCOPE_TITLE = {
@@ -214,6 +221,10 @@ const V = (() => {
   function toolbar(p, d) {
     const bar = U.el('div', { class: 'rv-bar' });
     const files = d.files || [];
+    const tg = U.el('button', { class: 'rv-tg', title: treeTitle(), 'aria-label': 'Toggle the file tree' });
+    tg.innerHTML = TREE_ICON;
+    tg.addEventListener('click', toggleTree);
+    bar.append(tg);
     bar.append(U.el('span', { class: 'rv-sum' }, U.el('b', {}, SCOPE_LABEL[p.scope]),
       files.length ? ' · ' + plural(files.length, 'file') + ' ' : '',
       files.length ? stat(files.reduce((x, f) => x + f.add, 0), files.reduce((x, f) => x + f.del, 0)) : ''));
@@ -236,6 +247,7 @@ const V = (() => {
     box.replaceChildren(frag);
     placeNotes(p);
     box.scrollTop = keepScroll ? top : 0;
+    if (keepScroll) box.querySelectorAll('.rv-f').forEach(el => restoreSides(p, el));
     if (p.jump) { jumpFile(p, p.jump); p.jump = null; }
     if (p.jumpNote) revealNote(p);
     spy(p);
@@ -255,6 +267,7 @@ const V = (() => {
     p.fold.delete(f.path);
     if (el) {
       el.classList.toggle('viewed', on); el.classList.toggle('collapsed', on);
+      if (!on) restoreSides(p, el);
       const box = el.querySelector('.rv-fv input'); if (box) box.checked = on;
       if (on && el.getBoundingClientRect().top < pane().getBoundingClientRect().top) el.scrollIntoView({ block: 'start' });
     }
@@ -282,7 +295,9 @@ const V = (() => {
     const head = U.el('div', { class: 'rv-fh' }, U.el('span', { class: 'rv-car' }, '›'), name, open, stat(f.add, f.del), fv);
     head.addEventListener('click', e => {
       if (e.altKey && f.status !== 'deleted') { openFile(p, f.path, null); return; }
-      p.fold.set(f.path, el.classList.toggle('collapsed'));
+      const folded = el.classList.toggle('collapsed');
+      p.fold.set(f.path, folded);
+      if (!folded) restoreSides(p, el);
     });
     el.append(head);
 
@@ -291,7 +306,13 @@ const V = (() => {
     else if (!f.hunks.length) body.append(U.el('div', { class: 'rv-bin' }, f.status === 'renamed' ? 'Renamed without changes' : 'Mode or metadata change only'));
     else {
       if (!f._w && f.add + f.del <= NO_WORD_DIFF_LINES) { f.hunks.forEach(h => D.markWords(h.lines)); f._w = true; }
-      body.append(prefs.diffView === 'split' ? splitTable(f) : unifiedTable(f));
+      if (prefs.diffView === 'split') {
+        // each side's longest line, in characters: style.css sizes that half's scrollbar track to fit it
+        const w = D.sideWidths(f);
+        body.classList.add('sp');
+        body.style.setProperty('--cwl', String(w.old)); body.style.setProperty('--cwr', String(w.new));
+        body.append(splitTable(f), sideScrollers(p, f, body), splitHandle());
+      } else body.append(unifiedTable(f));
     }
     el.append(body);
     return el;
@@ -364,9 +385,6 @@ const V = (() => {
   function splitTable(f) {
     const lang = f.add + f.del > NO_HIGHLIGHT_LINES ? null : langOf(f.path);
     const t = U.el('table', { class: 'dt split', 'data-cols': 4 });
-    // each side's longest line, in characters: style.css widens that half to fit it, so long lines scroll, not clip
-    const w = D.sideWidths(f);
-    t.style.setProperty('--cwl', String(w.old)); t.style.setProperty('--cwr', String(w.new));
     t.append(U.el('colgroup', {}, U.el('col', { class: 'c-ln' }), U.el('col', { class: 'c-l' }), U.el('col', { class: 'c-ln' }), U.el('col', { class: 'c-r' })));
     const side = (l, num, kind) => {
       if (!l) return [U.el('td', { class: 'ln em' }), U.el('td', { class: 'cd em' })];
@@ -387,6 +405,107 @@ const V = (() => {
       }
     });
     return t;
+  }
+
+  // ───────── split view: each half scrolls sideways on its own; the divider is dragged ─────────
+  /**
+   * A file's two sideways scrollbars, one under each half, pinned to the bottom of the pane while the file is on screen.
+   * Scrolling one shifts that half's code (--sxl / --sxr, style.css). The offsets are kept per file, so a live refresh
+   * or unfolding the file keeps them.
+   */
+  function sideScrollers(p, f, body) {
+    const bar = U.el('div', { class: 'rv-hs' });
+    ['l', 'r'].forEach((s, i) => {
+      const sc = U.el('div', { class: 'hs-' + s }, U.el('i'));
+      sc.addEventListener('scroll', () => {
+        body.style.setProperty(i ? '--sxr' : '--sxl', String(sc.scrollLeft));
+        const v = p.hx.get(f.path) || [0, 0]; v[i] = sc.scrollLeft; p.hx.set(f.path, v);
+      }, { passive: true });
+      bar.append(sc);
+    });
+    return bar;
+  }
+
+  /** Put a file's halves back where they were scrolled to (a folded file's scrollers lose their place). */
+  function restoreSides(p, el) {
+    const body = el.querySelector('.rv-fb.sp'); if (!body) return;
+    const v = p.hx.get(el.dataset.path) || [0, 0];
+    body.querySelectorAll('.rv-hs > div').forEach((sc, i) => {
+      sc.scrollLeft = v[i];
+      body.style.setProperty(i ? '--sxr' : '--sxl', String(sc.scrollLeft));   // the scroller clamps it to what fits now
+    });
+  }
+
+  /** The divider between the halves: drag it to give one side more room, double-click to center it. */
+  function splitHandle() {
+    const h = U.el('div', { class: 'rv-sp', title: 'Drag to resize the halves; double-click to center' });
+    let box = null;
+    drag(h, 'drag-split', () => { box = h.parentElement.getBoundingClientRect(); }, x => {
+      if (box && box.width) { layout.split = D.layoutValue('split', (x - box.left) / box.width * 100); applyLayout(); }
+    }, () => saveSetting('diffSplit', layout.split));
+    h.addEventListener('dblclick', () => { layout.split = D.LAYOUT.split[2]; applyLayout(); saveSetting('diffSplit', layout.split); });
+    return h;
+  }
+
+  // A sideways swipe (or shift+wheel) over a split file scrolls the half under the pointer. Passive: vertical scrolling
+  // stays on the fast path, and nothing else in split view scrolls sideways, so there is no default to stop.
+  pane().addEventListener('wheel', e => {
+    if (!e.deltaX || !e.target.closest || e.target.closest('.rv-hs')) return;   // the scrollbars scroll themselves
+    const body = e.target.closest('.rv-fb.sp'); if (!body) return;
+    const r = body.getBoundingClientRect(), left = e.clientX - r.left < r.width * layout.split / 100;
+    const sc = body.querySelector(left ? '.hs-l' : '.hs-r');
+    if (sc) sc.scrollLeft += e.deltaMode === 1 ? e.deltaX * WHEEL_LINE_PX : e.deltaX;
+  }, { passive: true });
+
+  // ───────── layout: the file tree's width and visibility, the split divider; dragged here, saved as settings ─────────
+  const layout = { split: D.LAYOUT.split[2], tree: D.LAYOUT.tree[2], treeOn: true, dragging: false };
+  const treeTitle = () => (layout.treeOn ? 'Hide' : 'Show') + ' the file tree (t)';
+  const saveSetting = (k, v) => U.post({ t: 'setting', k, v: String(v) });
+
+  function applyLayout() {
+    const rv = $('rv');
+    rv.style.setProperty('--split', String(layout.split));
+    rv.style.setProperty('--tree-w', layout.tree + 'px');
+    rv.classList.toggle('notree', !layout.treeOn);
+    const tg = pane().querySelector('.rv-tg'); if (tg) tg.title = treeTitle();
+  }
+
+  function toggleTree() {
+    layout.treeOn = !layout.treeOn; applyLayout();
+    saveSetting('reviewTree', layout.treeOn ? 'on' : 'off');
+  }
+
+  /**
+   * Drag handle h: start() when the pointer goes down, move(x) at most once a frame while it moves, done() when it is let
+   * go. The listeners are on the window, so a redraw that replaces the handle mid-drag doesn't strand it.
+   */
+  function drag(h, cls, start, move, done) {
+    h.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      try { h.setPointerCapture(e.pointerId); } catch (err) { /* capture only keeps the drag going outside the window */ }
+      const rv = $('rv'); rv.classList.add('drag', cls); layout.dragging = true;
+      start();
+      let x = e.clientX, queued = false;
+      const onMove = ev => { x = ev.clientX; if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; move(x); }); };
+      const onUp = () => {
+        removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp);
+        rv.classList.remove('drag', cls); layout.dragging = false;
+        move(x); done();
+      };
+      addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
+    });
+  }
+
+  {
+    const z = $('rvz');
+    let box = null;
+    drag(z, 'drag-tree', () => { box = $('rv').getBoundingClientRect(); }, x => {
+      if (!box) return;
+      layout.tree = Math.min(D.layoutValue('tree', x - box.left), Math.max(D.LAYOUT.tree[0], Math.round(box.width * TREE_MAX_SHARE)));
+      applyLayout();
+    }, () => saveSetting('reviewTreeWidth', layout.tree));
+    z.addEventListener('dblclick', () => { layout.tree = D.LAYOUT.tree[2]; applyLayout(); saveSetting('reviewTreeWidth', layout.tree); });
   }
 
   // ───────── comments and their threads ─────────
@@ -545,7 +664,23 @@ const V = (() => {
   // Select code to comment on every line the selection touches: a Comment button appears where the mouse let go.
   const selBtn = U.el('button', { id: 'rvcbtn', hidden: true, title: 'Comment on the selected lines' }, '💬 Comment');
   document.body.append(selBtn);
-  let selected = null;
+  let selected = null, selAt = null;   // selAt: where the button was put, and the pane's scroll then
+
+  /** Put the Comment button at (x, y), kept inside the window. */
+  function placeSelBtn(x, y) {
+    const w = selBtn.offsetWidth, h = selBtn.offsetHeight;
+    selBtn.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
+    selBtn.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px';
+  }
+  /** The pane scrolled: move the Comment button with the selection (selecting can scroll it), hide it once it's off. */
+  function followSelection() {
+    if (selBtn.hidden || !selAt) return;
+    const s = getSelection();
+    if (!selected || !s.rangeCount || s.isCollapsed) { selBtn.hidden = true; return; }
+    const y = selAt.y - (pane().scrollTop - selAt.top), r = pane().getBoundingClientRect();
+    if (y < paneTop() || y > r.bottom) { selBtn.hidden = true; return; }
+    selBtn.style.top = y + 'px';
+  }
 
   /** The line-number cell for a selection point: the side it is on in split view. Null outside a diff line. */
   function lnAt(node, offset) {
@@ -595,9 +730,8 @@ const V = (() => {
       selected = codeSelection();
       if (!selected) { selBtn.hidden = true; return; }
       selBtn.hidden = false;
-      const w = selBtn.offsetWidth, h = selBtn.offsetHeight;
-      selBtn.style.left = Math.max(8, Math.min(e.clientX + 8, innerWidth - w - 8)) + 'px';
-      selBtn.style.top = Math.max(8, Math.min(e.clientY + 12, innerHeight - h - 8)) + 'px';
+      placeSelBtn(e.clientX + 8, e.clientY + 12);
+      selAt = { y: parseFloat(selBtn.style.top), top: pane().scrollTop };
     }, 0);
   });
   selBtn.addEventListener('mousedown', e => e.preventDefault());   // keep the selection until the click
@@ -609,12 +743,13 @@ const V = (() => {
     openEditor(s.p, { tr: last, range: s.range }, null, null);
   });
 
-  // n / p jump between files, v ticks the current file as viewed.
+  // n / p jump between files, v ticks the current file as viewed, t hides or shows the file tree.
   document.addEventListener('keydown', e => {
     const p = cur(); if (!p || p.kind !== 'review' || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'Escape') { selBtn.hidden = true; return; }
     if (/^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName)) return;
     if (e.key === 'n' || e.key === 'p') stepFile(e.key === 'n' ? 1 : -1);
+    else if (e.key === 't') toggleTree();
     else if (e.key === 'v') {
       const d = data(p), f = d && d.files && (d.files.find(x => x.path === p.curPath) || d.files[0]);
       if (f) setViewed(p, f, !p.filesSeen.has(keyOf(f)));
@@ -662,7 +797,7 @@ const V = (() => {
   let spying = false;
   document.addEventListener('scroll', e => {
     if (e.target !== pane()) return;
-    selBtn.hidden = true;
+    followSelection();
     if (spying) return;
     spying = true;
     requestAnimationFrame(() => { spying = false; const p = cur(); if (p && p.kind === 'review') spy(p); });
@@ -678,7 +813,7 @@ const V = (() => {
     for (const dir of [...p.treeFold]) if (path.startsWith(dir + '/')) { p.treeFold.delete(dir); unfolded = true; }
     if (unfolded) renderList(p);
     const el = sectionOf(path); if (!el) return path;
-    el.classList.remove('collapsed'); p.fold.set(path, false);
+    el.classList.remove('collapsed'); p.fold.set(path, false); restoreSides(p, el);
     el.scrollIntoView({ block: 'start', behavior: 'smooth' });
     glow(el);
     p.curPath = path; p.spyHold = Date.now() + JUMP_SETTLE_MS; markCurrent(p);
@@ -696,7 +831,7 @@ const V = (() => {
     if (isNew) {
       p = { kind: 'review', path: r.path, cache: new Map(), asked: new Set(), fold: new Map(), treeFold: new Set(), open: new Set(), deleted: new Set(),
         comments: [], notes: r.notes || [], filesSeen: new Set(r.filesSeen || []), submitted: !!r.submitted, scope: 'all', side: 'files',
-        sig: r.sig, curPath: null, scroll: 0 };
+        sig: r.sig, curPath: null, scroll: 0, hx: new Map() };
       S.plans.set(r.path, p); S.order.push(r.path);
     }
     Object.assign(p, { name: r.name, repo: r.repo, branch: r.branch, base: r.base, baseNote: r.baseNote, pushed: r.pushed || '',
@@ -756,6 +891,13 @@ const V = (() => {
   }
 
   function setPrefs(v) {
+    // the layout keys come only from native (the drawer sends the rest); a drag in progress wins over an older echo
+    if (!layout.dragging && ('diffSplit' in v || 'reviewTree' in v || 'reviewTreeWidth' in v)) {
+      if ('diffSplit' in v) layout.split = D.layoutValue('split', v.diffSplit);
+      if ('reviewTreeWidth' in v) layout.tree = D.layoutValue('tree', v.reviewTreeWidth);
+      if ('reviewTree' in v) layout.treeOn = v.reviewTree !== 'off';
+      applyLayout();
+    }
     const view = v.diffView === 'split' ? 'split' : 'unified', ws = v.diffWhitespace === 'hide' ? 'hide' : 'show';
     const wsChanged = ws !== prefs.diffWhitespace, viewChanged = view !== prefs.diffView;
     prefs.diffView = view; prefs.diffWhitespace = ws;

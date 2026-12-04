@@ -206,6 +206,14 @@ do {
     check(SettingsDB.webWritable[.theme] == nil, "the page cannot set the theme")
     eq(SettingsDB.webWritable[.wrap], ["on", "off"], "the page may toggle wrapping")
     eq(SettingsDB.defaults[.wrap], "off", "long lines scroll by default")
+    // the review layout the user drags: numbers in a range, nothing else
+    check(SettingsDB.webAccepts(.diffSplit, "50") && SettingsDB.webAccepts(.diffSplit, "37.5"), "the page may move the split divider")
+    check(!SettingsDB.webAccepts(.diffSplit, "95") && !SettingsDB.webAccepts(.diffSplit, "nan") && !SettingsDB.webAccepts(.diffSplit, "wide"), "a split outside 20–80% is refused")
+    check(SettingsDB.webAccepts(.reviewTreeWidth, "320") && !SettingsDB.webAccepts(.reviewTreeWidth, "40"), "the tree width has a range")
+    check(SettingsDB.webAccepts(.reviewTree, "off") && !SettingsDB.webAccepts(.reviewTree, "320"), "the tree is shown or hidden")
+    check(!SettingsDB.webAccepts(.zoom, "1.5") && !SettingsDB.webAccepts(.editor, "x"), "other keys stay native-only")
+    check(["diffSplit", "reviewTree", "reviewTreeWidth"].allSatisfy { SettingsDB.shared.webValues[$0] != nil }, "the layout is sent to the page")
+    eq(SettingsDB.defaults[.diffSplit], "50", "split view starts with equal halves")
     // every theme but system has a palette in themes.css (run from the repo root, as unit.sh does)
     let css = (try? String(contentsOfFile: "Resources/web/themes.css", encoding: .utf8)) ?? ""
     check(!css.isEmpty, "themes.css is readable")

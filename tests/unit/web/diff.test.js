@@ -187,3 +187,15 @@ test('sideWidths: each side of a split view sized by its own longest line', () =
   assert.deepEqual(D.sideWidths({ hunks: [{ lines: [{ t: '+', s: 'new file' }] }] }), { old: 0, new: 8 });
   assert.deepEqual(D.sideWidths({ hunks: [] }), { old: 0, new: 0 });
 });
+
+test('layoutValue: the dragged split and tree width, clamped to their ranges', () => {
+  assert.equal(D.layoutValue('split', 50), 50);
+  assert.equal(D.layoutValue('split', '37.46'), 37.5);
+  assert.equal(D.layoutValue('split', 5), 20);
+  assert.equal(D.layoutValue('split', 99), 80);
+  assert.equal(D.layoutValue('split', ''), 50);
+  assert.equal(D.layoutValue('split', undefined), 50);
+  assert.equal(D.layoutValue('tree', '320'), 320);
+  assert.equal(D.layoutValue('tree', 20), 160);
+  assert.equal(D.layoutValue('tree', 'wide'), 260);
+});
