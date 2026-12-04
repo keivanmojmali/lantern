@@ -111,6 +111,13 @@ test('fileTree: folders first, sorted, single-folder chains merged, the top leve
   assert.deepEqual(D.fileTree([]), { name: '', path: '', dirs: [], files: [] });
 });
 
+test('treeOrder: the files in the order the tree lists them, folders before files at every level', () => {
+  const paths = ['api/preload.ts', 'api/tests/prompts/base.test.ts', 'api/tests/prompts/write/x.test.ts', 'api/utils/m.ts', 'README.md'];
+  assert.deepEqual(D.treeOrder(paths).map(i => paths[i]),
+    ['api/tests/prompts/write/x.test.ts', 'api/tests/prompts/base.test.ts', 'api/utils/m.ts', 'api/preload.ts', 'README.md']);
+  assert.deepEqual(D.treeOrder([]), []);
+});
+
 test('wordDiff: the changed tokens of a changed line, as character ranges', () => {
   assert.deepEqual(D.wordDiff('const b = 2;', 'const b = 20;'), { a: [[10, 11]], b: [[10, 12]] });
   assert.deepEqual(D.wordDiff('foo(a, b)', 'foo(a, c, b)'), { a: [], b: [[7, 10]] });
@@ -186,4 +193,16 @@ test('sideWidths: each side of a split view sized by its own longest line', () =
   assert.deepEqual(D.sideWidths(f), { old: 12, new: 22 });
   assert.deepEqual(D.sideWidths({ hunks: [{ lines: [{ t: '+', s: 'new file' }] }] }), { old: 0, new: 8 });
   assert.deepEqual(D.sideWidths({ hunks: [] }), { old: 0, new: 0 });
+});
+
+test('layoutValue: the dragged split and tree width, clamped to their ranges', () => {
+  assert.equal(D.layoutValue('split', 50), 50);
+  assert.equal(D.layoutValue('split', '37.46'), 37.5);
+  assert.equal(D.layoutValue('split', 5), 20);
+  assert.equal(D.layoutValue('split', 99), 80);
+  assert.equal(D.layoutValue('split', ''), 50);
+  assert.equal(D.layoutValue('split', undefined), 50);
+  assert.equal(D.layoutValue('tree', '320'), 320);
+  assert.equal(D.layoutValue('tree', 20), 160);
+  assert.equal(D.layoutValue('tree', 'wide'), 260);
 });

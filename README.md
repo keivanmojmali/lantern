@@ -13,7 +13,7 @@ Claude Code lives in the terminal, so plans, specs and design docs show up as ra
 - **You talk back in the doc.** Highlight any text and leave a comment, or answer questions Claude put in the plan. ⌘⇧C opens every comment in a sidebar. Press **Done** and Claude reads them.
 - **Settings drawer**: the ⚙︎ gear right of the zoom control (or Lantern ▸ Settings…, ⌘,) slides it in from the right, with the theme, line wrapping and the review's diff layout and whitespace option.
 - **Themes**: the settings drawer (or View ▸ Theme) switches between System (Lantern Light or Dark, following macOS), Lantern Light, Lantern Dark, Sepia, Solarized Light, Solarized Dark, Nord and Dracula. The choice is remembered.
-- **Long code lines scroll sideways** (shift+wheel or a trackpad swipe) in code blocks and in the review diff, split view included. **Wrap long lines** in the settings drawer, or View ▸ Wrap Long Lines (⌥⌘Z), wraps them instead, everywhere.
+- **Long code lines scroll sideways** (shift+wheel or a trackpad swipe) in code blocks and in the review diff (in split view, each half on its own). **Wrap long lines** in the settings drawer, or View ▸ Wrap Long Lines (⌥⌘Z), wraps them instead, everywhere.
 - **Nothing touches your files.** Comments and answers are stored beside the plan, never in the `.md`.
 - **Renders everything**: Mermaid, tables, highlighted code, task lists, frontmatter cards, `file:line` links. Open a folder and every `.md` becomes a tab.
 
@@ -29,7 +29,8 @@ Ask Claude to open its changes in Lantern (`lantern_review`) and you get a local
 
 - It shows the branch's most current changes. **All code** (the default) is everything since the branch left the default branch, committed or not, new files included. Switch to **Committed** or **Pushed** to see only what is committed or only what the remote has.
 - Each file has its name, its **+/−** counts and a **Viewed** box that folds it away (and ticks it in the tree) until its diff changes again. `n` / `p` step through files, `v` marks the current one viewed.
-- **Unified or split** diffs, the changed words marked within each changed line, and **Hide whitespace** (both in the settings drawer). **Open** next to a file name opens it in your editor; select code to comment on those lines.
+- **Unified or split** diffs, the changed words marked within each changed line, and **Hide whitespace** (both in the settings drawer). In split view, drag the line between the halves to resize them; each half scrolls sideways on its own.
+- The file tree can be hidden (the toolbar button or `t`) and resized by dragging its edge. Layout choices are remembered. **Open** next to a file name opens it in your editor; select code to comment on those lines.
 - Click a line number to comment, or shift-click a second one to comment on a range. **Done** sends the comments; Claude reads them with `lantern_review_comments` (view, file, lines, the code), fixes what you flagged, and **replies in the thread** (`lantern_review_reply`), resolving it if it's done. You reply, resolve or reopen, and the loop goes on. The **Comments** tab lists every thread.
 - It follows your edits and commits live. Comments on code that has since changed are kept at the top of the view. It never writes to git.
 

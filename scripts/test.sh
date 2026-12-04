@@ -240,23 +240,50 @@ sleep 0.6
 check "reopen shows the thread again" '[[ "$(ev "document.querySelectorAll(\"#rvd .cmc.res\").length")" == 0 && "$(ev "document.querySelectorAll(\"#rvd .cmc .cmt-t\").length")" == 1 ]]'
 
 echo "== review: split view, whitespace, range comments, viewed files"
-check "review toolbar has no view toggles" '[[ "$(ev "document.querySelectorAll(\"#rvd .rv-bar button\").length")" == 0 ]]'
+check "review toolbar has no view toggles" '[[ "$(ev "document.querySelectorAll(\"#rvd .rv-bar button:not(.rv-tg)\").length")" == 0 ]]'
 sd '[data-k=diffView] [data-v=split]'; sleep 0.6
 check "split view: two-column table" '[[ "$(ev "document.querySelectorAll(\"#rvd table.dt.split\").length")" -ge 1 && "$(ev "!!document.querySelector(\"#rvd td.cd.add\")")" != 0 && "$(ev "!!document.querySelector(\"#rvd td.cd.del\")")" != 0 ]]'
 check "split view marks changed words" '[[ "$(ev "!!rvF(\"a.txt\").querySelector(\"td.cd.add .wd\")")" != 0 ]]'
 W="$(printf 'const wide = "%s";' "$(printf 'a long line that must scroll sideways, %.0s' {1..8})")"
 printf 'wip\nmore wip\n%s\n' "$W" > "$G/c.txt"; sleep 4.5
-ev 'window.wideFb=()=>rvF("c.txt").querySelector(".rv-fb");window.wideTd=()=>[...rvF("c.txt").querySelectorAll("td.cd")].find(t=>t.textContent.includes("const wide"));1' >/dev/null
-check "split view: long line scrolls sideways" '[[ "$(ev "!!document.querySelector(\"#rvd table.dt.split\")")" != 0 && "$(ev "overflows(wideFb())")" != 0 ]]'
-check "split view: long line not cut off" '[[ "$(ev "wideTd().scrollWidth<=wideTd().clientWidth+1")" != 0 ]]'
-check "split view: a new file's code starts in view" '[[ "$(ev "(()=>{wideFb().scrollLeft=0;return wideTd().getBoundingClientRect().left<wideFb().getBoundingClientRect().left+wideFb().clientWidth-100})()")" != 0 ]]'
+ev 'window.wideFb=()=>rvF("c.txt").querySelector(".rv-fb");window.wideTd=()=>[...rvF("c.txt").querySelectorAll("td.cd")].find(t=>t.textContent.includes("const wide"));window.wideSc=()=>wideFb().querySelector(".hs-r");window.atEnd=s=>{s.scrollLeft=s.scrollWidth;s.dispatchEvent(new Event("scroll"));return 1};window.textBox=td=>{const r=document.createRange();r.selectNodeContents(td.querySelector(".tx"));return r.getBoundingClientRect()};1' >/dev/null
+check "split view: long line scrolls its half" '[[ "$(ev "!!document.querySelector(\"#rvd table.dt.split\")")" != 0 && "$(ev "overflows(wideSc())")" != 0 && "$(ev "overflows(wideFb().querySelector(\".hs-l\"))")" == 0 ]]'
+check "split view: the file itself doesn't scroll sideways" '[[ "$(ev "overflows(wideFb())")" == 0 ]]'
+check "split view: halves stay at the divider" '[[ "$(ev "(()=>{const c=[...wideTd().parentElement.querySelectorAll(\"td.cd\")];return Math.abs(c[0].offsetWidth-c[1].offsetWidth)<=1})()")" != 0 ]]'
+check "split view: a new file's code starts in view" '[[ "$(ev "(()=>{const t=textBox(wideTd()),c=wideTd().getBoundingClientRect();return t.left>=c.left&&t.left<c.left+40})()")" != 0 ]]'
+check "split view: scrolled to the end, the long line ends in view" '[[ "$(ev "(()=>{atEnd(wideSc());const t=textBox(wideTd()),c=wideTd().getBoundingClientRect();return t.right<=c.right+1&&t.right>c.right-40})()")" != 0 ]]'
+check "split view: line numbers stay put" '[[ "$(ev "(()=>{const ln=wideTd().previousElementSibling;return ln.getBoundingClientRect().right<=wideTd().getBoundingClientRect().left+1&&getComputedStyle(ln).transform===\"none\"})()")" != 0 ]]'
+ev '(()=>{wideSc().scrollLeft=0;wideSc().dispatchEvent(new Event("scroll"));return 1})()' >/dev/null
+check "split view: a sideways swipe scrolls the half under it" '[[ "$(ev "(()=>{const r=wideTd().getBoundingClientRect();wideTd().dispatchEvent(new WheelEvent(\"wheel\",{deltaX:60,clientX:r.left+20,clientY:r.top+5,bubbles:true}));return wideSc().scrollLeft})()")" == 60 ]]'
+# the scrolled code is cut off at the +/- sign, in its own clipped box, so it never runs into the sign or the line number
+ev 'wideTd().scrollIntoView({block:"center"});1' >/dev/null; sleep 0.3
+check "split view: scrolled code is cut off at the +/- sign" '[[ "$(ev "(()=>{const td=wideTd(),sg=td.querySelector(\".sg\").getBoundingClientRect(),c=td.getBoundingClientRect(),tx=td.querySelector(\".tx\"),b=tx.getBoundingClientRect();return sg.left-c.left<=3&&b.left>=sg.right-1&&getComputedStyle(tx).overflow===\"hidden\"&&textBox(td).left<b.left-50})()")" != 0 ]]'
+ev 'wideTd().scrollIntoView({block:"center"});1' >/dev/null; sleep 0.3
+shot 11b-review-split-scrolled
+ev '(()=>{wideSc().scrollLeft=0;wideSc().dispatchEvent(new Event("scroll"));return 1})()' >/dev/null
 check "split view: short files keep equal halves" '[[ "$(ev "(()=>{const c=rvF(\"a.txt\").querySelectorAll(\"tr.dl\")[0].querySelectorAll(\"td.cd\");return Math.abs(c[0].offsetWidth-c[1].offsetWidth)<=1})()")" != 0 ]]'
+ev 'window.dragTo=(h,x)=>{const o={bubbles:true,pointerId:1,button:0,clientY:10};h.dispatchEvent(new PointerEvent("pointerdown",{...o,clientX:h.getBoundingClientRect().left}));window.dispatchEvent(new PointerEvent("pointermove",{...o,clientX:x}));window.dispatchEvent(new PointerEvent("pointerup",{...o,clientX:x}));return 1};1' >/dev/null
+ev '(()=>{const r=wideFb().getBoundingClientRect();return dragTo(wideFb().querySelector(".rv-sp"),r.left+r.width*0.3)})()' >/dev/null; sleep 0.6
+check "dragging the divider moves it in every file" '[[ "$(ev "(()=>{const c=[...wideTd().parentElement.querySelectorAll(\"td\")],w=wideFb().clientWidth;return Math.abs(c[0].offsetWidth+c[1].offsetWidth-w*0.3)<=2&&rvF(\"a.txt\").querySelector(\"td.cd\").offsetWidth<w*0.3})()")" != 0 ]]'
+check "divider position is saved" '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"diffSplit\"")" == 30 ]]'
+ev 'wideFb().querySelector(".rv-sp").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));1' >/dev/null; sleep 0.6
+check "double-click centers the divider" '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"diffSplit\"")" == 50 && "$(ev "getComputedStyle(document.getElementById(\"rv\")).getPropertyValue(\"--split\").trim()")" == 50 ]]'
 shot 11-review-split
 check "layout is saved"           '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"diffView\"")" == split && "$(ev "document.querySelector(\"#settings [data-k=diffView] .on\").dataset.v")" == split ]]'
 sd '[data-k=wrap]'; sleep 0.6
-check "review Wrap wraps the diff" '[[ "$(ev "document.documentElement.dataset.wrap")" == on && "$(ev "overflows(wideFb())")" == 0 && "$(ev "document.querySelector(\"#settings [data-k=wrap]\").getAttribute(\"aria-checked\")")" == true ]]'
+check "review Wrap wraps the diff" '[[ "$(ev "document.documentElement.dataset.wrap")" == on && "$(ev "wideTd().scrollWidth<=wideTd().clientWidth+1&&wideTd().offsetHeight>30&&getComputedStyle(wideFb().querySelector(\".rv-hs\")).display===\"none\"")" != 0 && "$(ev "document.querySelector(\"#settings [data-k=wrap]\").getAttribute(\"aria-checked\")")" == true ]]'
 sd '[data-k=wrap]'; sleep 0.6
-check "review Wrap off scrolls again" '[[ "$(ev "document.documentElement.dataset.wrap")" == off && "$(ev "overflows(wideFb())")" != 0 ]]'
+check "review Wrap off scrolls again" '[[ "$(ev "document.documentElement.dataset.wrap")" == off && "$(ev "overflows(wideSc())")" != 0 ]]'
+ev 'document.dispatchEvent(new KeyboardEvent("keydown",{key:"t",bubbles:true}));1' >/dev/null; sleep 0.6
+check "t hides the file tree" '[[ "$(ev "getComputedStyle(document.getElementById(\"rvl\")).display")" == none && "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"reviewTree\"")" == off ]]'
+ev 'document.querySelector("#rvd .rv-tg").click();1' >/dev/null; sleep 0.6
+check "the toolbar button shows it again" '[[ "$(ev "getComputedStyle(document.getElementById(\"rvl\")).display")" == flex && "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"reviewTree\"")" == on ]]'
+ev '(()=>dragTo(document.getElementById("rvz"),document.getElementById("rv").getBoundingClientRect().left+300))()' >/dev/null; sleep 0.6
+check "dragging the tree's edge resizes it" '[[ "$(ev "document.getElementById(\"rvl\").offsetWidth")" == 300 && "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"reviewTreeWidth\"")" == 300 ]]'
+ev '(()=>dragTo(document.getElementById("rvz"),document.getElementById("rv").getBoundingClientRect().right))()' >/dev/null; sleep 0.6
+check "the tree can't crowd out the diff" '[[ "$(ev "document.getElementById(\"rvl\").offsetWidth<=document.getElementById(\"rv\").offsetWidth/2")" != 0 ]]'
+ev 'document.getElementById("rvz").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));1' >/dev/null; sleep 0.6
+check "double-click restores the tree width" '[[ "$(ev "document.getElementById(\"rvl\").offsetWidth")" == 260 ]]'
 sd '[data-k=diffView] [data-v=unified]'; sleep 0.6
 check "back to unified"           '[[ "$(ev "document.querySelectorAll(\"#rvd table.dt.split\").length")" == 0 ]]'
 sd '[data-k=diffWhitespace]'; sleep 1

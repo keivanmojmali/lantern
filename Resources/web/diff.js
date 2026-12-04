@@ -132,6 +132,13 @@ const D = (() => {
     return root;
   }
 
+  /** The indexes of `paths` in the order the tree lists them with every folder open: the order the diff shows its files in. */
+  function treeOrder(paths) {
+    const out = [], walk = node => { node.dirs.forEach(walk); node.files.forEach(f => out.push(f.i)); };
+    walk(fileTree(paths));
+    return out;
+  }
+
   /** Words, runs of spaces and single punctuation marks: what an editor's word diff compares. */
   const tokens = s => String(s).match(/[A-Za-z0-9_$]+|\s+|[^A-Za-z0-9_$\s]/g) || [];
 
@@ -222,13 +229,25 @@ const D = (() => {
     return { old, new: neu };
   }
 
+  /**
+   * The review layout the user drags, each as [min, max, default]: split is where the split view's divider sits, in
+   * percent of the file's width (past 20/80 one half is too thin to read); tree is the file tree's width in CSS pixels.
+   * The native settings refuse anything outside the same ranges (SettingsDB.webNumeric).
+   */
+  const LAYOUT = { split: [20, 80, 50], tree: [160, 600, 260] };
+  /** A layout value from a setting or a drag, clamped to its range (rounded to 0.1); the default when it isn't a number. */
+  function layoutValue(k, v) {
+    const [min, max, def] = LAYOUT[k], n = typeof v === 'number' ? v : parseFloat(v);
+    return Number.isFinite(n) ? Math.round(Math.min(max, Math.max(min, n)) * 10) / 10 : def;
+  }
+
   /** The view a comment belongs to. Older versions keyed comments by a commit sha or ALL (committed), or WIP (all). */
   function noteScope(n) {
     if (SCOPES.includes(n.sha)) return n.sha;
     return n.sha === 'WIP' ? 'all' : 'committed';
   }
 
-  return { LANG, MAX_CODE_CHARS, MAX_CODE_LINES, SCOPES, langFor, parsePatch, splitRows, hash, fileKey, hiddenBefore, fileTree,
-    wordDiff, markWords, rangeCode, noteMatches, noteScope, lineWidth, sideWidths };
+  return { LANG, MAX_CODE_CHARS, MAX_CODE_LINES, SCOPES, langFor, parsePatch, splitRows, hash, fileKey, hiddenBefore, fileTree, treeOrder,
+    wordDiff, markWords, rangeCode, noteMatches, noteScope, lineWidth, sideWidths, LAYOUT, layoutValue };
 })();
 if (typeof module !== 'undefined') module.exports = D;
