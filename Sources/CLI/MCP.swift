@@ -11,7 +11,7 @@ enum MCP {
     - When you write or substantially update a plan/spec/design doc (a .md file), call lantern_open with its absolute path so the user can read it rendered. Opening a folder shows every .md in it as tabs.
     - Edits you make to an open file appear live (changed blocks glow), so do NOT re-open after editing. Just keep writing the file.
     - Use lantern_switch to bring a different open file to the front, lantern_close when the doc is no longer relevant, lantern_list to see what is open.
-    - Use lantern_window to resize, move, center, minimize or restore Lantern's own window if the user asks for more/less room or a different spot, or to zoom its content in or out (zoom).
+    - Use lantern_window to resize, move, center, minimize or restore Lantern's own window if the user asks for more/less room or a different spot, or to zoom its content in or out (zoom), or to change its color theme (theme).
     - To point the user at something, call lantern_goto with a heading, a text snippet or an answer id; the viewer scrolls there and pulses it. Set focus true only when you need their attention right now.
     - To ask the user questions inside the document, put each one in a fenced block: ```answer q1 (newline) your question (newline) ```. The viewer shows it as a text box with a Send button. Open/refresh the doc, lantern_goto the first box, then read replies with lantern_answers (wait_seconds lets you block until they press Send). Answers are never written into the .md.
     - The user can also highlight any text in the viewer and attach a comment (e.g. to decide an open question and move on), then press "Done" in the viewer or tell you they are done. Read those with lantern_comments: it returns each highlighted quote, its section and the comment. Treat the comments as the user's decisions, then update the doc accordingly. Use wait_seconds to block until they press Done.
@@ -64,7 +64,7 @@ enum MCP {
             "text": ["type": "string", "description": "Your reply (markdown-free plain text). May be empty when only resolving."],
             "resolve": ["type": "boolean", "description": "true: mark resolved; false: reopen; omit: leave as is"],
             "repo": ["type": "string", "description": "Absolute path of the repo; omit to search every open review"]]]],
-        ["name": "lantern_window", "description": "Resize and/or move Lantern's own window. Omitted fields stay unchanged; returns the resulting size and position.",
+        ["name": "lantern_window", "description": "Resize, move, zoom or recolor Lantern's own window. Omitted fields stay unchanged; returns the resulting size and position.",
          "inputSchema": ["type": "object", "properties": [
             "width": ["type": "integer", "minimum": 320, "description": "Window width in points"],
             "height": ["type": "integer", "minimum": 300, "description": "Window height in points"],
@@ -72,7 +72,8 @@ enum MCP {
             "y": ["type": "integer", "description": "Top edge, from the top of the main screen"],
             "center": ["type": "boolean", "description": "Center the window on screen"],
             "state": ["type": "string", "enum": ["minimize", "restore", "fullscreen"]],
-            "zoom": ["type": "string", "description": "Zoom the content: in, out, reset, a percentage (\"125%\") or a factor (\"1.25\")"]]]],
+            "zoom": ["type": "string", "description": "Zoom the content: in, out, reset, a percentage (\"125%\") or a factor (\"1.25\")"],
+            "theme": ["type": "string", "enum": Theme.all.map(\.id), "description": "Color theme; system follows macOS light/dark. The user can also pick one in View ▸ Theme."]]]],
         ["name": "lantern_screenshot", "description": "Save a PNG screenshot of the viewer and return its path.",
          "inputSchema": ["type": "object", "properties": ["out": ["type": "string", "description": "Output path (default \(IPC.defaultSnapshot))"]]]],
     ]
@@ -120,7 +121,7 @@ enum MCP {
             return message(Client.request(req, launch: false), "replied")
         case "lantern_window":
             var req: [String: Any] = ["cmd": "window"]
-            for k in ["width", "height", "x", "y", "center", "state", "zoom"] { if let v = a[k] { req[k] = v } }
+            for k in ["width", "height", "x", "y", "center", "state", "zoom", "theme"] { if let v = a[k] { req[k] = v } }
             return message(Client.request(req, launch: false), "ok")
         case "lantern_screenshot":
             let out = (a["out"] as? String).map { Store.resolve($0) } ?? IPC.defaultSnapshot

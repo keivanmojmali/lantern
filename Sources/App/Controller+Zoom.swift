@@ -1,6 +1,7 @@
 import AppKit
 
 /// Zoom: the − 100% + control at the top right of the title bar, the View menu items, and `lantern window --zoom`.
+/// The settings gear sits to its right (`Controller+View.swift` opens the drawer).
 /// It is the web view's page zoom, so documents, diffs and popovers all scale together; the level is saved.
 extension Controller {
     private enum Segment: Int { case out = 0, reset, `in` }
@@ -8,6 +9,12 @@ extension Controller {
     private static let labelWidth: CGFloat = 46
     private static let accessoryHeight: CGFloat = 28   // the height of a toolbar-less title bar
     private static let accessoryPadding: CGFloat = 8
+    /// Room between the control and the window's right edge: matches the page's 16px side padding (tabs, documents).
+    private static let accessoryTrailingPadding: CGFloat = 16
+    /// Room between the zoom control and the gear.
+    private static let gearGap: CGFloat = 6
+    /// The gear's symbol size: a little larger than the small control's default (about 11pt) so it reads at a glance.
+    private static let gearPointSize: CGFloat = 15
 
     /// Adds the zoom control to the trailing end of the title bar. A native control rather than a button in the page:
     /// the title bar sits over the top of the web view and would take its clicks.
@@ -24,10 +31,21 @@ extension Controller {
         c.setToolTip("Zoom in (⌘=)", forSegment: Segment.in.rawValue)
         c.sizeToFit()
 
-        let pad = Controller.accessoryPadding
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: c.frame.width + pad * 2, height: Controller.accessoryHeight))
-        c.setFrameOrigin(NSPoint(x: pad, y: ((Controller.accessoryHeight - c.frame.height) / 2).rounded()))
+        let gearImage = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Settings")?
+            .withSymbolConfiguration(.init(pointSize: Controller.gearPointSize, weight: .regular)) ?? NSImage()
+        let gear = NSButton(image: gearImage, target: self, action: #selector(toggleSettings))
+        gear.bezelStyle = .texturedRounded
+        gear.isBordered = false
+        gear.toolTip = "Settings (⌘,)"
+        gear.sizeToFit()
+
+        let pad = Controller.accessoryPadding, h = Controller.accessoryHeight
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: pad + c.frame.width + Controller.gearGap + gear.frame.width
+                                       + Controller.accessoryTrailingPadding, height: h))
+        c.setFrameOrigin(NSPoint(x: pad, y: ((h - c.frame.height) / 2).rounded()))
+        gear.setFrameOrigin(NSPoint(x: c.frame.maxX + Controller.gearGap, y: ((h - gear.frame.height) / 2).rounded()))
         box.addSubview(c)
+        box.addSubview(gear)
         let acc = NSTitlebarAccessoryViewController()
         acc.view = box
         acc.layoutAttribute = .trailing

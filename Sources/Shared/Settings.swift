@@ -4,21 +4,22 @@ import SQLite3
 /// Local preferences in a small SQLite file under `LPaths.home`. Unknown keys fall back to `defaults`.
 final class SettingsDB {
     enum Key: String, CaseIterable {
-        case appearance      // system | light | dark
+        case theme           // a Theme id; system follows macOS (see Theme)
         case dataFolder      // empty = LPaths.home
         case editor          // optional open-in-editor template, e.g. `code -g {path}:{line}`
         case diffView        // unified | split
         case diffWhitespace  // show | hide
+        case wrap            // on | off: wrap long lines in code blocks and diffs instead of scrolling sideways
         case zoom            // page zoom factor, 1 = 100% (see Zoom)
     }
 
     static let shared = SettingsDB()
     static let defaults: [Key: String] = [
-        .appearance: "system", .dataFolder: "", .editor: "", .diffView: "unified", .diffWhitespace: "show", .zoom: "1",
+        .theme: Theme.system.id, .dataFolder: "", .editor: "", .diffView: "unified", .diffWhitespace: "show", .wrap: "off", .zoom: "1",
     ]
     /// The keys the web view may change (and the values it may set). Anything else coming over the bridge is refused.
     static let webWritable: [Key: Set<String>] = [
-        .diffView: ["unified", "split"], .diffWhitespace: ["show", "hide"],
+        .diffView: ["unified", "split"], .diffWhitespace: ["show", "hide"], .wrap: ["on", "off"],
     ]
 
     private var db: OpaquePointer?

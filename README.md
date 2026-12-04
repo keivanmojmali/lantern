@@ -11,8 +11,11 @@ Claude Code lives in the terminal, so plans, specs and design docs show up as ra
 - **Claude controls the viewer.** It opens docs, switches tabs, scrolls you to a section and resizes the window, all through MCP tools.
 - **You watch it work live.** Edit the file and the changed blocks glow, with no re-opening or refreshing.
 - **You talk back in the doc.** Highlight any text and leave a comment, or answer questions Claude put in the plan. ⌘⇧C opens every comment in a sidebar. Press **Done** and Claude reads them.
+- **Settings drawer**: the ⚙︎ gear right of the zoom control (or Lantern ▸ Settings…, ⌘,) slides it in from the right, with the theme, line wrapping and the review's diff layout and whitespace option.
+- **Themes**: the settings drawer (or View ▸ Theme) switches between System (Lantern Light or Dark, following macOS), Lantern Light, Lantern Dark, Sepia, Solarized Light, Solarized Dark, Nord and Dracula. The choice is remembered.
+- **Long code lines scroll sideways** (shift+wheel or a trackpad swipe) in code blocks and in the review diff, split view included. **Wrap long lines** in the settings drawer, or View ▸ Wrap Long Lines (⌥⌘Z), wraps them instead, everywhere.
 - **Nothing touches your files.** Comments and answers are stored beside the plan, never in the `.md`.
-- **Renders everything**: Mermaid, tables, highlighted code, task lists, frontmatter cards, `file:line` links, light and dark. Open a folder and every `.md` becomes a tab.
+- **Renders everything**: Mermaid, tables, highlighted code, task lists, frontmatter cards, `file:line` links. Open a folder and every `.md` becomes a tab.
 
 |  |  |
 |---|---|
@@ -26,7 +29,7 @@ Ask Claude to open its changes in Lantern (`lantern_review`) and you get a local
 
 - It shows the branch's most current changes. **All code** (the default) is everything since the branch left the default branch, committed or not, new files included. Switch to **Committed** or **Pushed** to see only what is committed or only what the remote has.
 - Each file has its name, its **+/−** counts and a **Viewed** box that folds it away (and ticks it in the tree) until its diff changes again. `n` / `p` step through files, `v` marks the current one viewed.
-- **Unified or split** diffs, the changed words marked within each changed line, and **Hide whitespace**. **Open** next to a file name opens it in your editor; select code to comment on those lines.
+- **Unified or split** diffs, the changed words marked within each changed line, and **Hide whitespace** (both in the settings drawer). **Open** next to a file name opens it in your editor; select code to comment on those lines.
 - Click a line number to comment, or shift-click a second one to comment on a range. **Done** sends the comments; Claude reads them with `lantern_review_comments` (view, file, lines, the code), fixes what you flagged, and **replies in the thread** (`lantern_review_reply`), resolving it if it's done. You reply, resolve or reopen, and the loop goes on. The **Comments** tab lists every thread.
 - It follows your edits and commits live. Comments on code that has since changed are kept at the top of the view. It never writes to git.
 
@@ -52,11 +55,16 @@ Claude drives it through MCP tools (`lantern_open`, `lantern_switch`, `lantern_g
     lantern goto <heading|text|answer-id>
     lantern answers [file] [--wait N]      # replies typed into question boxes
     lantern comments [file] [--wait N]     # highlight comments; Done marks them sent
-    lantern window [--width N] [--height N] [--center] [--zoom in|out|reset|125%]
+    lantern window [--width N] [--height N] [--center] [--zoom in|out|reset|125%] [--theme <id>]
     lantern list | close | snapshot <out.png>
 
 **Zoom** with the **− 100% +** control at the top right of the window (click the percentage for actual size), or
 ⌘= / ⌘− / ⌘0. The level is remembered.
+
+**Settings** with the ⚙︎ gear right of the zoom control, or ⌘,. Esc or a click outside closes the drawer.
+
+**Themes** from the settings drawer, View ▸ Theme or `lantern window --theme nord` (an id or a name: `system`, `light`, `dark`, `sepia`,
+`solarized-light`, `solarized-dark`, `nord`, `dracula`).
 
 Ask a question in a doc with a fenced block:
 

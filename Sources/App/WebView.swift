@@ -34,4 +34,8 @@ final class AssetScheme: NSObject, WKURLSchemeHandler {
 final class LWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+    /// macOS pulls a window back onto a display when it is shown or resized. A test window must stay off every display.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        Env.isTest ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
 }

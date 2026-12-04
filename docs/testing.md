@@ -20,9 +20,12 @@ Two layers. Write the test at the lowest layer that can see the change.
 
 ## End-to-end tests
 
-`scripts/test.sh` starts the Debug app with `LANTERN_TEST=1` and a temp `LANTERN_HOME`. Test mode keeps the window
-off-screen, runs the app as an accessory (no Dock icon, no focus steal), opens a new instance rather than using a
-running one, and enables the CLI's `eval` command so the script can query and drive the DOM.
+`scripts/test.sh` starts the Debug app with `LANTERN_TEST=1` and a temp `LANTERN_HOME`. Test mode makes the window
+impossible to see: fully transparent, click-through, behind every other window and past the left edge of every
+display (`Sources/Shared/TestWindow.swift`, unit-tested; it stays there through resizes and `--center`). WebKit's
+occlusion detection is off, so the page still renders and snapshots work. The app runs as an accessory (no Dock
+icon, no focus steal), starts a new instance rather than using a running one, and enables the CLI's `eval` command so
+the script can query and drive the DOM. It never touches your own Lantern instance or `~/.lantern`.
 
 - Assertions are `check "<name>" '<bash test>'`; `ev "<js>"` evaluates in the web view and prints the result.
 - Fixtures are copied from `tests/fixtures` to a temp folder; the git review builds its own repo with a local bare

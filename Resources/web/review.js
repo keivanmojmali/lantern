@@ -25,7 +25,7 @@ const V = (() => {
   const STATUS_LETTER = { added: 'A', deleted: 'D', renamed: 'R', modified: 'M', untracked: 'U' };
   const STATUS_NAME = { added: 'added', deleted: 'deleted', renamed: 'renamed', modified: 'modified', untracked: 'new, not tracked by git yet' };
 
-  /** The user's diff preferences. Native sends them (Lantern.setSettings) and saves the changes made here. */
+  /** The user's diff preferences. Native sends them (Lantern.setSettings); the settings drawer (settings.js) changes them. */
   const prefs = { diffView: 'unified', diffWhitespace: 'show' };
 
   const $ = id => document.getElementById(id);
@@ -58,11 +58,6 @@ const V = (() => {
     p.submitted = submitted && p.notes.length > 0;
     U.post({ t: 'reviewState', path: p.path, notes: p.notes, filesSeen: [...p.filesSeen], submitted: p.submitted });
     if (S.active === p.path) renderList(p);
-  }
-
-  function setPref(k, v) {
-    setPrefs({ ...prefs, [k]: v });
-    U.post({ t: 'setting', k, v });
   }
 
   // ───────── left column: header, scope switch, file tree or comments ─────────
@@ -216,23 +211,12 @@ const V = (() => {
   }
 
   // ───────── right pane: toolbar and files ─────────
-  function toggleBtn(label, on, title, click) {
-    const b = U.el('button', { class: 'rv-tg' + (on ? ' on' : ''), title }, label);
-    b.addEventListener('click', click);
-    return b;
-  }
-
   function toolbar(p, d) {
     const bar = U.el('div', { class: 'rv-bar' });
     const files = d.files || [];
     bar.append(U.el('span', { class: 'rv-sum' }, U.el('b', {}, SCOPE_LABEL[p.scope]),
       files.length ? ' · ' + plural(files.length, 'file') + ' ' : '',
       files.length ? stat(files.reduce((x, f) => x + f.add, 0), files.reduce((x, f) => x + f.del, 0)) : ''));
-    const split = prefs.diffView === 'split', hide = prefs.diffWhitespace === 'hide';
-    bar.append(U.el('span', { class: 'rv-seg' },
-      toggleBtn('Unified', !split, 'One column', () => setPref('diffView', 'unified')),
-      toggleBtn('Split', split, 'Old and new side by side', () => setPref('diffView', 'split'))));
-    bar.append(toggleBtn('Hide whitespace', hide, 'Ignore whitespace-only changes (git diff -w)', () => setPref('diffWhitespace', hide ? 'show' : 'hide')));
     return bar;
   }
 
@@ -380,7 +364,10 @@ const V = (() => {
   function splitTable(f) {
     const lang = f.add + f.del > NO_HIGHLIGHT_LINES ? null : langOf(f.path);
     const t = U.el('table', { class: 'dt split', 'data-cols': 4 });
-    t.append(U.el('colgroup', {}, U.el('col', { class: 'c-ln' }), U.el('col', {}), U.el('col', { class: 'c-ln' }), U.el('col', {})));
+    // each side's longest line, in characters: style.css widens that half to fit it, so long lines scroll, not clip
+    const w = D.sideWidths(f);
+    t.style.setProperty('--cwl', String(w.old)); t.style.setProperty('--cwr', String(w.new));
+    t.append(U.el('colgroup', {}, U.el('col', { class: 'c-ln' }), U.el('col', { class: 'c-l' }), U.el('col', { class: 'c-ln' }), U.el('col', { class: 'c-r' })));
     const side = (l, num, kind) => {
       if (!l) return [U.el('td', { class: 'ln em' }), U.el('td', { class: 'cd em' })];
       const cls = l.t === ' ' ? 'ctx' : kind;

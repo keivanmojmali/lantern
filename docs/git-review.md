@@ -48,8 +48,9 @@ keeps its scroll position. A diff that arrives while you are typing a comment wa
 | Fold a folder | Click it in the tree. A folder holding only one folder shows as one row (`src/app`) |
 | Mark a file viewed | **Viewed** in its header, or `v` for the current file. It folds away and is ticked in the tree, and unticks itself when that file's diff changes |
 | Fold a file | Click its header |
-| Unified or split diff | **Unified / Split** in the toolbar (saved as the `diffView` setting) |
-| Ignore whitespace-only changes | **Hide whitespace** (git `-w`; saved as `diffWhitespace`) |
+| Unified or split diff | **Layout: Unified / Split** in the settings drawer: the gear right of the zoom control, or ⌘, (saved as the `diffView` setting) |
+| Ignore whitespace-only changes | **Hide whitespace** in the settings drawer (git `-w`; saved as `diffWhitespace`) |
+| Read a long line | Scroll the file sideways (shift+wheel or a trackpad swipe), in unified or split view. **Wrap long lines** in the settings drawer (or ⌥⌘Z) wraps lines instead; it is the same `wrap` setting as the markdown code blocks |
 | Open a file in your editor | **Open** next to its name (at its first change), or alt-click a line number (at that line) |
 | Comment on lines | Select the code and press **💬 Comment**: it covers every line the selection takes text from (same file) |
 | Comment on a line | Click its line number |
@@ -62,7 +63,12 @@ The tree marks each file's status with a letter: **M** modified, **A** added, **
 In the diff, changed lines are tinted and the words that changed within a changed line are marked more strongly. A
 separator between hunks says how many unchanged lines are hidden and which function or section git says they are in.
 The diff is always dark, in an editor's high-contrast palette: changed lines get a faint tint (stronger in the line-number
-gutter) so the syntax colors carry the code. The file tree follows Lantern's light or dark mode.
+gutter) so the syntax colors carry the code. The file tree follows the theme. Lantern's own themes keep that palette; the other dark themes (Solarized Dark, Nord,
+Dracula) lend the diff their own background and syntax colors.
+
+In split view each half is half the file's width, or as wide as its own longest line when that is wider (`D.sideWidths`,
+tabs at 4). A long line widens only its half and the file scrolls sideways instead of cutting it off; a new file's empty
+left half stays half the width, so its code starts in view.
 
 The editor used is the `editor` setting (a shell template with `{path}` and `{line}`), else VS Code's `code` CLI, else
 the default app for the file. Only files inside the reviewed repo can be opened.

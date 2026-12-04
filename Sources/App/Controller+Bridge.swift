@@ -37,6 +37,8 @@ extension Controller {
         case "reviewOpenFile": openReviewFile(path, file: msg["file"] as? String ?? "", line: (msg["line"] as? NSNumber)?.intValue)
         case "setting":
             if SettingsDB.shared.setFromWeb(msg["k"] as? String ?? "", msg["v"] as? String ?? "") { pushSettings() }
+        // The settings drawer's theme list. Not a web-writable setting: native also sets the window's appearance.
+        case "theme": if let t = Theme.find(msg["id"] as? String ?? "") { applyTheme(t) }
         case "openPrivacy": openPrivacySettings()
         case "recheckAccess": checkAccess()
         case "openURL": openURL(msg["url"] as? String ?? "", from: path)

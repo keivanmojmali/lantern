@@ -5,7 +5,17 @@ const $ = id => document.getElementById(id);
 const cur = () => S.plans.get(S.active);
 
 // ───────── native → web ─────────
-L.setSettings = v => V.setPrefs(v || {});
+L.setSettings = v => {
+  v = v || {};
+  document.documentElement.dataset.wrap = v.wrap === 'on' ? 'on' : 'off';   // style.css does the rest: no re-render
+  V.setPrefs(v);
+  Drawer.settings(v);
+};
+// The theme native saved: {id, dark}. No `dark` means "system": follow macOS (Sources/Shared/Theme.swift).
+// `list` is every theme, for the settings drawer.
+L.setTheme = (t, list) => { S.theme = t && typeof t.id === 'string' ? t : null; theme(); render(false); Drawer.theme(S.theme, list); };
+// The gear in the title bar and Lantern ▸ Settings… (⌘,).
+L.toggleSettings = () => Drawer.toggle();
 // Page zoom scales CSS pixels too; --z lets the title-bar strip stay the height of the native title bar.
 L.setZoom = z => document.documentElement.style.setProperty('--z', String(z > 0 ? z : 1));
 L.update = p => {
@@ -73,13 +83,15 @@ L.reviewNotes = (path, d) => V.notes(path, d);
 L.cmd = c => { if (c === 'closePlan' && S.active) U.post({ t: 'closePlan', path: S.active }); };
 
 // ───────── theme ─────────
+// data-palette picks the colors (themes.css); data-theme says whether they are light or dark, for the rules that care.
 const mq = matchMedia('(prefers-color-scheme: dark)');
 function theme() {
-  const dark = mq.matches;
+  const t = S.theme, follow = !t || typeof t.dark !== 'boolean';
+  const dark = follow ? mq.matches : t.dark;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  $('hlcss').href = dark ? 'vendor/hl-dark.css' : 'vendor/hl-light.css';
+  document.documentElement.dataset.palette = follow ? (dark ? 'dark' : 'light') : t.id;
 }
-mq.addEventListener('change', () => { theme(); render(false); });
+mq.addEventListener('change', () => { if (S.theme && typeof S.theme.dark === 'boolean') return; theme(); render(false); });
 theme();
 
 // ───────── view ─────────

@@ -3,7 +3,7 @@ import WebKit
 
 /// Owns the window, the web view and every open tab (documents and git reviews). The pieces live in extensions:
 /// Controller+Bridge (web view messages), +Plans (documents and file watching), +Review (git review), +IPC (socket
-/// commands from the CLI), +System (macOS permissions, dialogs, appearance).
+/// commands from the CLI), +System (macOS permissions, dialogs), +View (theme, line wrap), +Zoom.
 final class Controller: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
     enum Tuning {
         /// One watch tick: file mtimes are checked this often.
@@ -16,8 +16,6 @@ final class Controller: NSObject, WKScriptMessageHandler, WKNavigationDelegate, 
         static let folderDepth = 3
         static let windowSize = NSSize(width: 1000, height: 780)
         static let minWindowSize = NSSize(width: 320, height: 300)
-        /// Test runs place the window off screen so the suite never covers the user's work.
-        static let testWindowOrigin = NSPoint(x: -4000, y: 100)
         /// `close` with no path replies first, then closes: the reply must leave before the app terminates.
         static let closeAllDelay: TimeInterval = 0.05
     }
@@ -78,6 +76,7 @@ final class Controller: NSObject, WKScriptMessageHandler, WKNavigationDelegate, 
                          backing: .buffered, defer: false)
         window.contentView = web
         window.delegate = self
+        if Env.isTest { hideTestWindow() }
         window.isReleasedWhenClosed = false
         window.minSize = Tuning.minWindowSize
         window.setFrameAutosaveName(Env.isTest ? "LanternTest" : "LanternMain")
@@ -100,6 +99,7 @@ final class Controller: NSObject, WKScriptMessageHandler, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         ready = true
         pushSettings()
+        pushTheme()
         pushZoom()
         checkAccess()
         for p in order where plans[p]?.hash.isEmpty == false { push(p, isNew: false) }
@@ -110,16 +110,44 @@ final class Controller: NSObject, WKScriptMessageHandler, WKNavigationDelegate, 
 
     func show(focus: Bool) {
         styleForWindowMode()
-        if Env.isTest && !window.isVisible { window.setFrame(NSRect(origin: Tuning.testWindowOrigin, size: Tuning.windowSize), display: true) }
-        else if !window.isVisible { window.center() }
-        if focus && !Env.isTest { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
+        if Env.isTest {
+            if !window.isVisible { window.setContentSize(Tuning.windowSize); parkTestWindow() }
+            window.orderBack(nil)   // behind every other window, never activated
+            return
+        }
+        if !window.isVisible { window.center() }
+        if focus { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
         else { window.orderFrontRegardless() }
+    }
+
+    /// Test runs (`LANTERN_TEST=1`) must never show up on the user's screen: the window is fully transparent, ignores
+    /// the mouse, has no shadow and sits off every display. WebKit stops rendering a page it thinks nobody can see,
+    /// so occlusion detection is switched off where the (private) switch exists, or snapshots and timers would stall.
+    func hideTestWindow() {
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.hasShadow = false
+        window.collectionBehavior.insert([.transient, .ignoresCycle])
+        // KVC finds the `_set…:` setter and unboxes the Bool (perform(_:with:) would pass an object, read as true)
+        if web.responds(to: NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")) {
+            web.setValue(false, forKey: "windowOcclusionDetectionEnabled")
+        }
+        parkTestWindow()
+    }
+
+    /// Move the test window past the left edge of every display (`TestWindow`), keeping its size.
+    func parkTestWindow() {
+        window.setFrameOrigin(TestWindow.origin(screens: NSScreen.screens.map(\.frame), size: window.frame.size))
     }
 
     /// Resize / move / minimize Lantern's own window. x,y are from the top-left of the main screen.
     func windowCmd(_ req: [String: Any]) -> [String: Any] {
         func num(_ k: String) -> CGFloat? { (req[k] as? NSNumber).map { CGFloat(truncating: $0) } }
         if let z = req["zoom"] as? String, let err = zoomCmd(z) { return ["error": err] }
+        if let t = req["theme"] as? String, !t.isEmpty {
+            guard let theme = Theme.find(t) else { return ["error": "unknown theme: \(t) (use \(Theme.ids))"] }
+            applyTheme(theme)
+        }
         switch req["state"] as? String {
         case "minimize": window.miniaturize(nil)
         case "restore": window.deminiaturize(nil)
@@ -134,8 +162,9 @@ final class Controller: NSObject, WKScriptMessageHandler, WKNavigationDelegate, 
             let x = num("x") ?? f.minX, y = num("y") ?? (screenH - f.maxY)
             window.setFrame(NSRect(x: x, y: screenH - y - h, width: w, height: h), display: true)
         }
+        if Env.isTest { parkTestWindow() }   // a resize or --center must not bring the test window on screen
         let nf = window.frame
-        return ["message": "window \(Int(nf.width))x\(Int(nf.height)) at \(Int(nf.minX)),\(Int(screenH - nf.maxY)), zoom \(Zoom.label(web.pageZoom))"]
+        return ["message": "window \(Int(nf.width))x\(Int(nf.height)) at \(Int(nf.minX)),\(Int(screenH - nf.maxY)), zoom \(Zoom.label(web.pageZoom)), theme \(currentTheme.id)"]
     }
 
     func updateTitle() {

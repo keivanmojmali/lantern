@@ -167,3 +167,23 @@ test('langFor: by extension, Makefile, unknown', () => {
   assert.equal(D.langFor('README'), null);
   assert.equal(D.langFor('a.unknownext'), null);
 });
+
+test('lineWidth: characters, with tabs stopping every 4 columns (sizes split view)', () => {
+  assert.equal(D.lineWidth(''), 0);
+  assert.equal(D.lineWidth(undefined), 0);
+  assert.equal(D.lineWidth('abc'), 3);
+  assert.equal(D.lineWidth('\tx'), 5);
+  assert.equal(D.lineWidth('ab\tx'), 5);
+  assert.equal(D.lineWidth('abcd\tx'), 9);
+  assert.equal(D.lineWidth('é😀'), 2);       // code points, not UTF-16 units
+});
+
+test('sideWidths: each side of a split view sized by its own longest line', () => {
+  const f = { hunks: [{ lines: [
+    { t: ' ', s: 'ctx' }, { t: '-', s: 'removed line' }, { t: '+', s: 'added, and much longer' },
+    { t: '\\', s: '\\ No newline at end of file, a long note' },
+  ] }] };
+  assert.deepEqual(D.sideWidths(f), { old: 12, new: 22 });
+  assert.deepEqual(D.sideWidths({ hunks: [{ lines: [{ t: '+', s: 'new file' }] }] }), { old: 0, new: 8 });
+  assert.deepEqual(D.sideWidths({ hunks: [] }), { old: 0, new: 0 });
+});

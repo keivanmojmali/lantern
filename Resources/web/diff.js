@@ -202,6 +202,26 @@ const D = (() => {
     return last === String(l.code).slice(0, MAX_CODE_CHARS);
   }
 
+  /** Columns a diff line takes in the code font: tabs stop every TAB_SIZE (style.css's tab-size). Sizes split view. */
+  const TAB_SIZE = 4;
+  function lineWidth(s) {
+    let w = 0;
+    for (const ch of String(s || '')) w = ch === '\t' ? w + TAB_SIZE - (w % TAB_SIZE) : w + 1;
+    return w;
+  }
+
+  /** The widest line on each side of a split view, in columns: old (context and removed lines), new (context and added). */
+  function sideWidths(f) {
+    let old = 0, neu = 0;
+    for (const h of f.hunks) for (const l of h.lines) {
+      if (l.t === '\\') continue;
+      const w = lineWidth(l.s);
+      if (l.t !== '+') old = Math.max(old, w);
+      if (l.t !== '-') neu = Math.max(neu, w);
+    }
+    return { old, new: neu };
+  }
+
   /** The view a comment belongs to. Older versions keyed comments by a commit sha or ALL (committed), or WIP (all). */
   function noteScope(n) {
     if (SCOPES.includes(n.sha)) return n.sha;
@@ -209,6 +229,6 @@ const D = (() => {
   }
 
   return { LANG, MAX_CODE_CHARS, MAX_CODE_LINES, SCOPES, langFor, parsePatch, splitRows, hash, fileKey, hiddenBefore, fileTree,
-    wordDiff, markWords, rangeCode, noteMatches, noteScope };
+    wordDiff, markWords, rangeCode, noteMatches, noteScope, lineWidth, sideWidths };
 })();
 if (typeof module !== 'undefined') module.exports = D;

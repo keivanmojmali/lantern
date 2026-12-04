@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(Env.isTest ? .accessory : .regular)   // tests: no Dock icon, never takes focus
         NSApp.applicationIconImage = Self.icon()
         controller = Controller()
-        controller.applyAppearance()
+        controller.applyTheme(controller.currentTheme, save: false)
         buildMenu()
         server = IPCServer { [weak self] req, reply in self?.controller.handle(req, reply: reply) }
         server.start()
@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sub("Lantern") { m in
             add(m, "About Lantern", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp)
             m.addItem(.separator())
+            add(m, "Settings…", #selector(Controller.toggleSettings), ",", target: controller)
+            m.addItem(.separator())
             add(m, "Hide Lantern", #selector(NSApplication.hide(_:)), "h", target: NSApp)
             add(m, "Quit Lantern", #selector(NSApplication.terminate(_:)), "q", target: NSApp)
         }
@@ -50,6 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             add(m, "Actual Size", #selector(Controller.zoomReset), "0", target: controller)
             add(m, "Zoom In", #selector(Controller.zoomIn), "=", target: controller)
             add(m, "Zoom Out", #selector(Controller.zoomOut), "-", target: controller)
+            m.addItem(.separator())
+            let themes = NSMenuItem(title: "Theme", action: nil, keyEquivalent: ""); themes.submenu = controller.themeMenu(); m.addItem(themes)
+            add(m, "Wrap Long Lines", #selector(Controller.toggleWrap), "z", [.command, .option], target: controller)
         }
         NSApp.mainMenu = main
     }

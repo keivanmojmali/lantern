@@ -1,0 +1,62 @@
+/* Color themes. One block per theme id in Sources/Shared/Theme.swift (a unit test checks they agree); app.js sets
+   <html data-palette="<id>" data-theme="light|dark">. "system" has no block of its own: it shows light or dark.
+
+   Every theme sets every variable below:
+     --bg --card --text --muted --border --code   page, cards, text, secondary text, lines, code-block fill
+     --accent --on-accent                          links, buttons, checkboxes; text drawn on the accent
+     --mint --hi --glow --slate                    quotes and table heads; highlight; edited-block glow; toast
+     --mm-fill --mm-fill2                          Mermaid node fills (primary, secondary)
+     --sx-kw --sx-str --sx-fn --sx-num --sx-bi --sx-com --sx-tag --sx-add --sx-del   syntax colors for code blocks
+   Light themes may set --tree-bg (the review's file tree). Dark themes may set --pane-bg --pane-gap --pane-accent to
+   lend the review's always-dark diff pane their own background. */
+
+:root, [data-palette=light] {
+  --bg: #fbf9f6; --card: #ffffff; --text: #2D3748; --muted: #7a8394; --border: #e9e3da; --code: #f4f1ec;
+  --accent: #ff8356; --on-accent: #ffffff; --mint: #b6dedb; --hi: #f7f780; --glow: rgba(247, 247, 128, .95); --slate: #2D3748;
+  --mm-fill: #ffe6dc; --mm-fill2: #dff0ee;
+  --sx-kw: #d73a49; --sx-str: #032f62; --sx-fn: #6f42c1; --sx-num: #005cc5; --sx-bi: #e36209; --sx-com: #6a737d;
+  --sx-tag: #22863a; --sx-add: #22863a; --sx-del: #b31d28;
+}
+[data-palette=dark] {
+  --bg: #181818; --card: #222222; --text: #ebe8e4; --muted: #8f8f8f; --border: #333; --code: #1f1f1f;
+  --accent: #ff8356; --on-accent: #ffffff; --mint: #b6dedb; --hi: #f7f780; --glow: rgba(247, 247, 128, .38); --slate: #2D3748;
+  --mm-fill: #4a2f25; --mm-fill2: #24413f;
+  --sx-kw: #ff7b72; --sx-str: #a5d6ff; --sx-fn: #d2a8ff; --sx-num: #79c0ff; --sx-bi: #ffa657; --sx-com: #8b949e;
+  --sx-tag: #7ee787; --sx-add: #aff5b4; --sx-del: #ffdcd7;
+}
+[data-palette=sepia] {
+  --bg: #f4ecd8; --card: #fbf6e9; --text: #433422; --muted: #8a7660; --border: #e2d5b9; --code: #efe5cc;
+  --accent: #b5562a; --on-accent: #ffffff; --mint: #a7c4a0; --hi: #f3e08a; --glow: rgba(243, 224, 138, .95); --slate: #433422;
+  --mm-fill: #f1d9c4; --mm-fill2: #dde8d5; --tree-bg: #fbf6e9;
+  --sx-kw: #a0422a; --sx-str: #5d7a2a; --sx-fn: #7a4f9a; --sx-num: #2f6f8f; --sx-bi: #b06f00; --sx-com: #9a8a72;
+  --sx-tag: #5d7a2a; --sx-add: #5d7a2a; --sx-del: #a0422a;
+}
+[data-palette=solarized-light] {
+  --bg: #fdf6e3; --card: #fffdf5; --text: #4a5c63; --muted: #839496; --border: #e6dfc8; --code: #eee8d5;
+  --accent: #268bd2; --on-accent: #ffffff; --mint: #2aa198; --hi: #f5e6a8; --glow: rgba(245, 230, 168, .95); --slate: #073642;
+  --mm-fill: #dbe9f5; --mm-fill2: #d9efe9; --tree-bg: #fffdf5;
+  --sx-kw: #859900; --sx-str: #2aa198; --sx-fn: #268bd2; --sx-num: #d33682; --sx-bi: #cb4b16; --sx-com: #93a1a1;
+  --sx-tag: #268bd2; --sx-add: #859900; --sx-del: #dc322f;
+}
+[data-palette=solarized-dark] {
+  --bg: #002b36; --card: #073642; --text: #b4c0c0; --muted: #7b8f94; --border: #0e4654; --code: #01313d;
+  --accent: #2aa198; --on-accent: #002b36; --mint: #2aa198; --hi: #b58900; --glow: rgba(181, 137, 0, .35); --slate: #073642;
+  --mm-fill: #0b4a5e; --mm-fill2: #0a4a44; --pane-bg: #002b36; --pane-gap: #01313d; --pane-accent: #2aa198;
+  --sx-kw: #859900; --sx-str: #2aa198; --sx-fn: #268bd2; --sx-num: #d33682; --sx-bi: #cb4b16; --sx-com: #6c8088;
+  --sx-tag: #268bd2; --sx-add: #859900; --sx-del: #dc322f;
+}
+[data-palette=nord] {
+  --bg: #2e3440; --card: #3b4252; --text: #e5e9f0; --muted: #96a0b3; --border: #434c5e; --code: #353b48;
+  --accent: #88c0d0; --on-accent: #2e3440; --mint: #a3be8c; --hi: #ebcb8b; --glow: rgba(235, 203, 139, .32); --slate: #4c566a;
+  --mm-fill: #434c5e; --mm-fill2: #3b4a4f; --pane-bg: #2e3440; --pane-gap: #353b48; --pane-accent: #88c0d0;
+  --sx-kw: #81a1c1; --sx-str: #a3be8c; --sx-fn: #88c0d0; --sx-num: #b48ead; --sx-bi: #d08770; --sx-com: #7b88a1;
+  --sx-tag: #8fbcbb; --sx-add: #a3be8c; --sx-del: #bf616a;
+}
+[data-palette=dracula] {
+  --bg: #282a36; --card: #2f3141; --text: #f8f8f2; --muted: #9ba1c2; --border: #44475a; --code: #21222c;
+  --accent: #bd93f9; --on-accent: #282a36; --mint: #8be9fd; --hi: #f1fa8c; --glow: rgba(241, 250, 140, .3); --slate: #44475a;
+  --mm-fill: #44475a; --mm-fill2: #3a3f58; --pane-bg: #282a36; --pane-gap: #21222c; --pane-accent: #bd93f9;
+  --sx-kw: #ff79c6; --sx-str: #f1fa8c; --sx-fn: #50fa7b; --sx-num: #bd93f9; --sx-bi: #8be9fd; --sx-com: #7282b8;
+  --sx-tag: #ff79c6; --sx-add: #50fa7b; --sx-del: #ff5555;
+}
+[data-theme=dark] { color-scheme: dark; }

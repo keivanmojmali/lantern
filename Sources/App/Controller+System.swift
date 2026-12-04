@@ -1,6 +1,6 @@
 import AppKit
 
-/// macOS integration: folder-access permission, the open panel, links and appearance.
+/// macOS integration: folder-access permission, the open panel and links.
 extension Controller {
     /// Folders macOS guards with a "Files & Folders" prompt. Plans usually live in one of them.
     static let protectedFolders = ["Desktop", "Documents", "Downloads"]
@@ -57,13 +57,5 @@ extension Controller {
         let rel = u.components(separatedBy: "#")[0].removingPercentEncoding ?? u
         let abs = rel.hasPrefix("/") ? rel : ((planPath as NSString).deletingLastPathComponent as NSString).appendingPathComponent(rel)
         if rel.lowercased().hasSuffix(".md") { open(paths: [abs], focus: false) }
-    }
-
-    func applyAppearance() {
-        switch SettingsDB.shared.get(.appearance) {
-        case "light": NSApp.appearance = NSAppearance(named: .aqua)
-        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
-        default: NSApp.appearance = nil
-        }
     }
 }

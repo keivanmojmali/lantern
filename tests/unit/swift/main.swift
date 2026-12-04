@@ -173,6 +173,45 @@ do {
     check(SettingsDB.webWritable[.zoom] == nil, "the page cannot set the zoom")
 }
 
+// MARK: TestWindow
+do {
+    let size = CGSize(width: 1000, height: 780)
+    let one = [CGRect(x: 0, y: 0, width: 1512, height: 982)]
+    let o1 = TestWindow.origin(screens: one, size: size)
+    check(TestWindow.isOffScreen(CGRect(origin: o1, size: size), screens: one), "test window off a single display")
+    // a display placed far to the left, where a fixed x of -4000 would land
+    let wide = one + [CGRect(x: -5120, y: -400, width: 5120, height: 2160)]
+    check(!TestWindow.isOffScreen(CGRect(x: -4000, y: 100, width: 1000, height: 780), screens: wide), "fixed -4000 is on a left display")
+    let o2 = TestWindow.origin(screens: wide, size: size)
+    check(TestWindow.isOffScreen(CGRect(origin: o2, size: size), screens: wide), "test window off every display")
+    check(o2.x == -5120 - 1000 - TestWindow.margin, "parked past the leftmost display")
+    check(TestWindow.isOffScreen(CGRect(origin: TestWindow.origin(screens: [], size: size), size: size), screens: []), "no displays: still a point")
+}
+
+// MARK: Theme
+
+do {
+    eq(Set(Theme.all.map(\.id)).count, Theme.all.count, "theme ids are unique")
+    eq(Theme.saved(SettingsDB.defaults[.theme] ?? ""), Theme.system, "the default theme follows macOS")
+    eq(Theme.find("NORD")?.id, "nord", "find by id, any case")
+    eq(Theme.find("Solarized Dark")?.id, "solarized-dark", "find by name")
+    eq(Theme.find("neon"), nil, "unknown theme")
+    eq(Theme.saved("neon"), Theme.system, "an unknown saved theme falls back to system")
+    check(Theme.system.web["dark"] == nil, "system leaves light/dark to the page")
+    eq(Theme.find("dracula")?.web["dark"] as? Bool, true, "a dark theme says so")
+    // the settings drawer's list: every theme, in menu order, each with its name
+    eq(Theme.webList.map { $0["id"] as? String ?? "" }, Theme.all.map(\.id), "webList has every theme, in order")
+    eq(Theme.webList.first?["name"] as? String, Theme.system.name, "webList carries the names")
+    check(Theme.webList.first?["dark"] == nil && Theme.webList.last?["dark"] as? Bool == true, "webList says which are dark")
+    check(SettingsDB.webWritable[.theme] == nil, "the page cannot set the theme")
+    eq(SettingsDB.webWritable[.wrap], ["on", "off"], "the page may toggle wrapping")
+    eq(SettingsDB.defaults[.wrap], "off", "long lines scroll by default")
+    // every theme but system has a palette in themes.css (run from the repo root, as unit.sh does)
+    let css = (try? String(contentsOfFile: "Resources/web/themes.css", encoding: .utf8)) ?? ""
+    check(!css.isEmpty, "themes.css is readable")
+    for t in Theme.all where t != Theme.system { check(css.contains("[data-palette=\(t.id)] {"), "themes.css has a palette for \(t.id)") }
+}
+
 // MARK: Git.statusPaths
 
 do {

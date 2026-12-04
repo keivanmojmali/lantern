@@ -1,6 +1,6 @@
 #!/bin/bash
-# End-to-end test: runs the real app in the BACKGROUND (no Dock icon, no focus steal, window placed
-# off-screen, isolated data dir) and takes screenshots with WKWebView.takeSnapshot.
+# End-to-end test: runs the real app where you can't see it (no Dock icon, no focus steal, a transparent click-through
+# window behind everything and off every display, isolated data dir) and takes screenshots with WKWebView.takeSnapshot.
 # It never touches your real windows or ~/.lantern.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -15,6 +15,8 @@ bad()  { echo "  ✗ $1"; FAIL=$((FAIL+1)); }
 check(){ if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 ev()   { "$L" eval "$1" 2>&1; }
 shot() { "$L" snapshot "$OUT/$1.png" >/dev/null 2>&1; sleep 0.3; }
+# Click a control in the settings drawer (opening it the way the gear does, then closing it): sd '[data-k=wrap]'
+sd()   { ev "(()=>{if(!Drawer.isOpen())Lantern.toggleSettings();document.querySelector('#settings $1').click();Drawer.close();return 1})()" >/dev/null; }
 cleanup(){ "$L" close >/dev/null 2>&1; pkill -f "$APP/Contents/MacOS/Lantern" 2>/dev/null; rm -rf "$LANTERN_HOME" "$WORK"; }
 trap cleanup EXIT
 
@@ -29,7 +31,7 @@ check "task circles (2/4 done)"  '[[ "$(ev "document.querySelectorAll(\"input[ty
 check "file refs clickable"      '[[ "$(ev "document.querySelectorAll(\".ref\").length")" -ge 2 ]]'
 check "mermaid svg rendered"     '[[ "$(ev "!!document.querySelector(\".mermaid-wrap svg\")")" != 0 ]]'
 check "single file: no tab strip" '[[ "$(ev "document.getElementById(\"tabs\").hidden")" != 0 ]]'
-check "no review/approve UI"     '[[ "$(ev "document.querySelectorAll(\"button:not(.tab):not(.copy):not(#cbtn):not(#rvcbtn)\").length")" == 0 ]]'
+check "no review/approve UI"     '[[ "$(ev "document.querySelectorAll(\"button:not(.tab):not(.copy):not(#cbtn):not(#rvcbtn):not(#settings button)\").length")" == 0 ]]'
 check "md file untouched"        '[[ -z "$(ls "$WORK"/plan.md.* 2>/dev/null)" ]] && diff -q tests/fixtures/plan.md "$WORK/plan.md" >/dev/null'
 
 echo "== live edit glows"
@@ -60,6 +62,34 @@ check "zoom to a percentage"     '[[ "$("$L" window --zoom 150%)" == *"zoom 150%
 check "zoom is saved"            '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"zoom\"")" == 1.5 ]]'
 check "bad zoom refused"         '! "$L" window --zoom huge 2>/dev/null'
 check "mcp zoom reset"           '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"lantern_window\",\"arguments\":{\"zoom\":\"reset\"}}}")" == *"zoom 100%"* ]]'
+check "theme by id"              '[[ "$("$L" window --theme nord)" == *"theme nord"* ]] && sleep 0.4 && [[ "$(ev "document.documentElement.dataset.palette")" == nord && "$(ev "document.documentElement.dataset.theme")" == dark && "$(ev "getComputedStyle(document.body).backgroundColor")" == "rgb(46, 52, 64)" ]]'
+shot 13-nord
+check "theme is saved"            '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"theme\"")" == nord ]]'
+check "theme by name, any case"   '[[ "$("$L" window --theme "solarized light")" == *"theme solarized-light"* ]] && sleep 0.4 && [[ "$(ev "document.documentElement.dataset.palette")" == solarized-light && "$(ev "document.documentElement.dataset.theme")" == light ]]'
+check "bad theme refused"         '[[ "$("$L" window --theme neon 2>&1)" == *"unknown theme"* ]] && ! "$L" window --theme neon >/dev/null 2>&1'
+check "mcp theme"                 '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"lantern_window\",\"arguments\":{\"theme\":\"dracula\"}}}")" == *"theme dracula"* ]] && sleep 0.4 && [[ "$(ev "document.documentElement.dataset.palette")" == dracula ]]'
+check "system follows macOS"      '[[ "$("$L" window --theme system)" == *"theme system"* ]] && sleep 0.4 && [[ "$(ev "document.documentElement.dataset.palette")" == "$(ev "document.documentElement.dataset.theme")" ]]'
+echo "== settings drawer"
+check "drawer starts closed"      '[[ "$(ev "document.getElementById(\"settings\").classList.contains(\"open\")")" == 0 && "$(ev "document.getElementById(\"settings\").inert")" != 0 ]]'
+ev 'Lantern.toggleSettings();1' >/dev/null; sleep 0.4
+check "gear opens the drawer"     '[[ "$(ev "document.getElementById(\"settings\").classList.contains(\"open\")")" != 0 && "$(ev "getComputedStyle(document.getElementById(\"settings\")).visibility")" == visible ]]'
+check "drawer lists every theme"  '[[ "$(ev "document.querySelectorAll(\"#settings .sd-theme\").length")" == 8 && "$(ev "document.querySelector(\"#settings .sd-theme.on\").dataset.id")" == system ]]'
+check "drawer has wrap, layout, whitespace" '[[ "$(ev "[\"wrap\",\"diffView\",\"diffWhitespace\"].every(k=>document.querySelector(\"#settings [data-k=\"+k+\"]\"))")" != 0 ]]'
+check "swatches use each theme's colors" '[[ "$(ev "getComputedStyle(document.querySelector(\"#settings .sd-theme[data-id=nord] .sd-sw span\")).backgroundColor")" == "rgb(46, 52, 64)" ]]'
+ev 'document.querySelector("#settings .sd-theme[data-id=dracula]").click();1' >/dev/null; sleep 0.6
+check "picking a theme applies it" '[[ "$(ev "document.documentElement.dataset.palette")" == dracula && "$(ev "document.querySelector(\"#settings .sd-theme.on\").dataset.id")" == dracula ]]'
+check "picked theme is saved"     '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"theme\"")" == dracula ]]'
+check "drawer stays open after a pick" '[[ "$(ev "Drawer.isOpen()")" != 0 ]]'
+shot 14-settings
+ev 'document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));1' >/dev/null; sleep 0.3
+check "Esc closes the drawer"     '[[ "$(ev "Drawer.isOpen()")" == 0 ]]'
+ev 'Lantern.toggleSettings();1' >/dev/null; sleep 0.2
+ev 'document.getElementById("doc").dispatchEvent(new MouseEvent("mousedown",{bubbles:true}));1' >/dev/null; sleep 0.3
+check "a click outside closes it" '[[ "$(ev "Drawer.isOpen()")" == 0 ]]'
+ev 'Lantern.toggleSettings();Lantern.toggleSettings();1' >/dev/null; sleep 0.2
+check "the gear again closes it"  '[[ "$(ev "Drawer.isOpen()")" == 0 ]]'
+sd '.sd-theme[data-id=system]'; sleep 0.6
+check "back to the system theme"  '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"theme\"")" == system && "$(ev "document.documentElement.dataset.palette")" == "$(ev "document.documentElement.dataset.theme")" ]]'
 check "mcp reports bad path as error" '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"lantern_open\",\"arguments\":{\"paths\":[\"/nope.md\"]}}}")" == *"isError\":true"* ]]'
 
 echo "== details / footnotes / broken images"
@@ -68,6 +98,15 @@ shot 03-extras
 check "details is one block"     '[[ "$(ev "document.querySelector(\"details\").textContent.includes(\"Hidden content\")")" != 0 ]]'
 check "footnotes numbered"       '[[ "$(ev "document.querySelectorAll(\"sup.fn\").length")" == 2 && "$(ev "document.querySelectorAll(\"ol.footnotes li\").length")" == 2 ]]'
 check "broken image placeholder" '[[ "$(ev "document.querySelectorAll(\".imgerr\").length")" == 1 ]]'
+ev 'window.widePre=()=>[...document.querySelectorAll("#doc pre")].find(p=>p.textContent.includes("const wide"));window.overflows=e=>e.scrollWidth>e.clientWidth+20;1' >/dev/null
+check "long code line scrolls sideways" '[[ "$(ev "overflows(widePre())")" != 0 && "$(ev "getComputedStyle(widePre()).overflowX")" == auto ]]'
+check "code blocks keep only Copy" '[[ "$(ev "document.querySelectorAll(\"#doc .codebtns button\").length")" == "$(ev "document.querySelectorAll(\"#doc .code\").length")" ]]'
+sd '[data-k=wrap]'; sleep 0.6
+check "Wrap long lines wraps every code block" '[[ "$(ev "document.documentElement.dataset.wrap")" == on && "$(ev "overflows(widePre())")" == 0 ]]'
+check "wrap is saved"             '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"wrap\"")" == on ]]'
+shot 03-extras-wrapped
+sd '[data-k=wrap]'; sleep 0.6
+check "Wrap again scrolls again"  '[[ "$(ev "document.documentElement.dataset.wrap")" == off && "$(ev "overflows(widePre())")" != 0 ]]'
 
 echo "== goto + answer boxes"
 "$L" open "$WORK/ask.md" >/dev/null; sleep 2; "$L" switch ask >/dev/null; sleep 1
@@ -201,15 +240,28 @@ sleep 0.6
 check "reopen shows the thread again" '[[ "$(ev "document.querySelectorAll(\"#rvd .cmc.res\").length")" == 0 && "$(ev "document.querySelectorAll(\"#rvd .cmc .cmt-t\").length")" == 1 ]]'
 
 echo "== review: split view, whitespace, range comments, viewed files"
-ev "document.querySelectorAll(\"#rvd .rv-seg .rv-tg\")[1].click()" >/dev/null; sleep 0.6
+check "review toolbar has no view toggles" '[[ "$(ev "document.querySelectorAll(\"#rvd .rv-bar button\").length")" == 0 ]]'
+sd '[data-k=diffView] [data-v=split]'; sleep 0.6
 check "split view: two-column table" '[[ "$(ev "document.querySelectorAll(\"#rvd table.dt.split\").length")" -ge 1 && "$(ev "!!document.querySelector(\"#rvd td.cd.add\")")" != 0 && "$(ev "!!document.querySelector(\"#rvd td.cd.del\")")" != 0 ]]'
 check "split view marks changed words" '[[ "$(ev "!!rvF(\"a.txt\").querySelector(\"td.cd.add .wd\")")" != 0 ]]'
+W="$(printf 'const wide = "%s";' "$(printf 'a long line that must scroll sideways, %.0s' {1..8})")"
+printf 'wip\nmore wip\n%s\n' "$W" > "$G/c.txt"; sleep 4.5
+ev 'window.wideFb=()=>rvF("c.txt").querySelector(".rv-fb");window.wideTd=()=>[...rvF("c.txt").querySelectorAll("td.cd")].find(t=>t.textContent.includes("const wide"));1' >/dev/null
+check "split view: long line scrolls sideways" '[[ "$(ev "!!document.querySelector(\"#rvd table.dt.split\")")" != 0 && "$(ev "overflows(wideFb())")" != 0 ]]'
+check "split view: long line not cut off" '[[ "$(ev "wideTd().scrollWidth<=wideTd().clientWidth+1")" != 0 ]]'
+check "split view: a new file's code starts in view" '[[ "$(ev "(()=>{wideFb().scrollLeft=0;return wideTd().getBoundingClientRect().left<wideFb().getBoundingClientRect().left+wideFb().clientWidth-100})()")" != 0 ]]'
+check "split view: short files keep equal halves" '[[ "$(ev "(()=>{const c=rvF(\"a.txt\").querySelectorAll(\"tr.dl\")[0].querySelectorAll(\"td.cd\");return Math.abs(c[0].offsetWidth-c[1].offsetWidth)<=1})()")" != 0 ]]'
 shot 11-review-split
-ev "document.querySelectorAll(\"#rvd .rv-seg .rv-tg\")[0].click()" >/dev/null; sleep 0.6
+check "layout is saved"           '[[ "$(sqlite3 "$LANTERN_HOME/settings.db" "SELECT value FROM settings WHERE key=\"diffView\"")" == split && "$(ev "document.querySelector(\"#settings [data-k=diffView] .on\").dataset.v")" == split ]]'
+sd '[data-k=wrap]'; sleep 0.6
+check "review Wrap wraps the diff" '[[ "$(ev "document.documentElement.dataset.wrap")" == on && "$(ev "overflows(wideFb())")" == 0 && "$(ev "document.querySelector(\"#settings [data-k=wrap]\").getAttribute(\"aria-checked\")")" == true ]]'
+sd '[data-k=wrap]'; sleep 0.6
+check "review Wrap off scrolls again" '[[ "$(ev "document.documentElement.dataset.wrap")" == off && "$(ev "overflows(wideFb())")" != 0 ]]'
+sd '[data-k=diffView] [data-v=unified]'; sleep 0.6
 check "back to unified"           '[[ "$(ev "document.querySelectorAll(\"#rvd table.dt.split\").length")" == 0 ]]'
-ev "[...document.querySelectorAll(\"#rvd .rv-tg\")].find(b=>b.textContent===\"Hide whitespace\").click()" >/dev/null; sleep 1
-check "hide whitespace reloads the diff" '[[ "$(ev "[...document.querySelectorAll(\"#rvd .rv-tg.on\")].some(b=>b.textContent===\"Hide whitespace\")")" != 0 && "$(ev "document.querySelectorAll(\"#rvd tr.add\").length")" -ge 1 ]]'
-ev "[...document.querySelectorAll(\"#rvd .rv-tg\")].find(b=>b.textContent===\"Hide whitespace\").click()" >/dev/null; sleep 1
+sd '[data-k=diffWhitespace]'; sleep 1
+check "hide whitespace reloads the diff" '[[ "$(ev "document.querySelector(\"#settings [data-k=diffWhitespace]\").classList.contains(\"on\")")" != 0 && "$(ev "document.querySelectorAll(\"#rvd tr.add\").length")" -ge 1 ]]'
+sd '[data-k=diffWhitespace]'; sleep 1
 check "shift-click selects a range" '[[ "$(ev "(()=>{const t=rvF(\"a.txt\").querySelector(\"table\");const c=t.querySelectorAll(\"td.ln.n\");c[0].dispatchEvent(new MouseEvent(\"click\",{bubbles:true}));c[c.length-1].dispatchEvent(new MouseEvent(\"click\",{bubbles:true,shiftKey:true}));return t.querySelectorAll(\"tr.sel\").length})()")" == 4 ]]'
 ev "(()=>{const t=document.querySelector(\"#rvd tr.cm.edit textarea\");t.value=\"Explain these lines\";document.querySelector(\"#rvd tr.cm.edit .ask-send\").click();return 1})()" >/dev/null; sleep 0.8
 check "range comment readable"    '[[ "$("$L" review-comments)" == *"a.txt:1-3"*"| one"*"| three"*"> Explain these lines"* ]]'
@@ -227,13 +279,16 @@ ev 'rvF("src/app/b.ts").querySelector(".rv-fv input").click();1' >/dev/null; sle
 check "viewed file folds away"    '[[ "$(ev "rvF(\"src/app/b.ts\").classList.contains(\"collapsed\")")" != 0 && "$(ev "document.querySelectorAll(\"#rvl .tr-f.seen\").length")" == 1 ]]'
 check "n jumps between files"     '[[ "$(ev "(()=>{document.dispatchEvent(new KeyboardEvent(\"keydown\",{key:\"n\",bubbles:true}));return 1})()")" == 1 ]]'
 check "mcp has review_reply"      '[[ "$(mcp "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}")" == *lantern_review_reply* ]]'
-ev "document.documentElement.dataset.theme='dark'" >/dev/null; shot 12-review-dark
-ev "document.documentElement.dataset.theme=''" >/dev/null
+"$L" window --theme dark >/dev/null; sleep 0.6; shot 12-review-dark
+"$L" window --theme system >/dev/null; sleep 0.4
 "$L" close "$G" >/dev/null 2>&1; sleep 0.4
 check "close by repo path"        '! "$L" list | grep -q "git:"'
 
 echo "== dark"
-ev "document.documentElement.dataset.theme='dark'" >/dev/null; shot 05-dark
+"$L" open "$WORK/plan.md" >/dev/null; sleep 1; "$L" switch plan >/dev/null; sleep 0.5
+"$L" window --theme dark >/dev/null; sleep 1.5; shot 05-dark
+check "mermaid recolored for the theme" '[[ "$(ev "document.querySelector(\".mermaid-wrap svg\").innerHTML.toLowerCase().includes(\"#4a2f25\")")" != 0 ]]'
+"$L" window --theme system >/dev/null; sleep 0.3
 echo "== close"
 "$L" close >/dev/null 2>&1; sleep 0.5
 check "close removes plans"      '[[ "$("$L" list | wc -l | tr -d " ")" == 0 ]]'

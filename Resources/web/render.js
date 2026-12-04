@@ -74,6 +74,8 @@ const R = (() => {
 
   const svgCache = new Map(); let mmCount = 0, mmP;
   const dark = () => document.documentElement.dataset.theme === 'dark';
+  /** Diagrams are drawn in the theme's colors, so the cache is per theme. */
+  const palette = () => document.documentElement.dataset.palette || 'light';
   function loadMermaid() {
     return mmP ||= new Promise((res, rej) => {
       const s = document.createElement('script'); s.src = 'vendor/mermaid.min.js';
@@ -84,12 +86,14 @@ const R = (() => {
     const nodes = [...root.querySelectorAll('.mermaid-wrap:not(.done)')];
     if (!nodes.length) return;
     const m = await loadMermaid();
-    const css = getComputedStyle(document.documentElement);
-    m.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: 'Inter, -apple-system, sans-serif', themeVariables: dark()
-        ? { darkMode: true, background: '#222', primaryColor: '#4a2f25', primaryBorderColor: '#ff8356', primaryTextColor: '#ebe8e4', secondaryColor: '#24413f', tertiaryColor: '#2a2a2a', lineColor: '#8f8f8f', textColor: '#ebe8e4', pie1: '#ff8356', pie2: '#b6dedb', pie3: '#f7f780', pie4: '#8f8f8f', pie5: '#c4684a', pie6: '#6fa8a3' }
-        : { primaryColor: '#ffe6dc', primaryBorderColor: '#ff8356', primaryTextColor: '#2D3748', secondaryColor: '#dff0ee', tertiaryColor: '#f7f4ef', lineColor: '#7a8394', textColor: '#2D3748', pie1: '#ff8356', pie2: '#b6dedb', pie3: '#f7f780', pie4: '#7a8394', pie5: '#ffb89d', pie6: '#6fa8a3' } });
+    const css = getComputedStyle(document.documentElement), v = k => css.getPropertyValue('--' + k).trim();
+    const text = v('text'), muted = v('muted'), accent = v('accent');
+    m.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: 'Inter, -apple-system, sans-serif', themeVariables: {
+      darkMode: dark(), background: v('card'), primaryColor: v('mm-fill'), primaryBorderColor: accent, primaryTextColor: text,
+      secondaryColor: v('mm-fill2'), tertiaryColor: v('code'), lineColor: muted, textColor: text,
+      pie1: accent, pie2: v('mint'), pie3: v('hi'), pie4: muted, pie5: v('mm-fill'), pie6: v('mm-fill2') } });
     for (const n of nodes) {
-      const src = n.dataset.src, key = (dark() ? 'd' : 'l') + src;
+      const src = n.dataset.src, key = palette() + '\n' + src;
       try {
         if (!svgCache.has(key)) { const id = 'mm' + (++mmCount); const { svg } = await m.render(id, src); svgCache.set(key, svg); document.getElementById('d' + id)?.remove(); }
         n.innerHTML = svgCache.get(key); n.classList.add('done');
@@ -141,7 +145,7 @@ const R = (() => {
       const text = code.textContent;
       if (lang === 'mermaid') {
         const w = U.el('div', { class: 'mermaid-wrap', 'data-src': text }, U.el('div', { class: 'mm-loading' }, 'Rendering diagram…'));
-        const key = (dark() ? 'd' : 'l') + text;
+        const key = palette() + '\n' + text;
         if (svgCache.has(key)) { w.innerHTML = svgCache.get(key); w.classList.add('done'); }
         pre.replaceWith(w); return;
       }
@@ -150,7 +154,8 @@ const R = (() => {
       code.innerHTML = html; code.classList.add('hljs');
       const btn = U.el('button', { class: 'copy', title: 'Copy code' }, 'Copy');
       btn.addEventListener('click', () => { U.post({ t: 'copy', text }); btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1200); });
-      const wrap = U.el('div', { class: 'code' }, U.el('div', { class: 'codehead' }, U.el('span', { class: 'lang' }, lang || 'text'), btn));
+      // Long lines scroll sideways; Wrap long lines in the settings drawer (or ⌥⌘Z) wraps them (<html data-wrap>, style.css).
+      const wrap = U.el('div', { class: 'code' }, U.el('div', { class: 'codehead' }, U.el('span', { class: 'lang' }, lang || 'text'), U.el('span', { class: 'codebtns' }, btn)));
       pre.replaceWith(wrap); wrap.append(pre);
     });
     root.querySelectorAll('table').forEach(t => { const w = U.el('div', { class: 'tablewrap' }); t.replaceWith(w); w.append(t); });

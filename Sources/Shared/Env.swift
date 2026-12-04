@@ -6,7 +6,7 @@ enum Env {
 
     /// Moves the socket, settings and sidecar data (the tests point it at a temp dir).
     static var home: String? { vars["LANTERN_HOME"] }
-    /// Test mode: off-screen window, accessory app, `eval` allowed, never terminates on close.
+    /// Test mode: invisible window off every display (`TestWindow`), accessory app, `eval` allowed, never terminates on close.
     static var isTest: Bool { vars["LANTERN_TEST"] != nil }
     /// Which Lantern.app the CLI launches when the app isn't running.
     static var appPath: String? { vars["LANTERN_APP"] }

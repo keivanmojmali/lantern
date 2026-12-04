@@ -21,8 +21,10 @@ Read the doc for what you are about to touch before you edit:
     ./scripts/test.sh      # end-to-end: launches a hidden test instance of the app
     ./scripts/install.sh   # builds Release, installs, smoke-tests
 
-`test.sh` and `install.sh` start a Lantern instance (off-screen, isolated data folder). Ask before running them if the
-user may be using Lantern at that moment; `unit.sh` never launches anything.
+`test.sh` starts an invisible test instance (transparent, click-through, off every display, isolated data folder:
+[docs/testing.md](docs/testing.md#end-to-end-tests)); it must never show on the user's screen, so a change that could
+make it visible is a bug. `install.sh` starts the real, visible app: ask before running it. `unit.sh` never launches
+anything.
 
 ## Rules
 

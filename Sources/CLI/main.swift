@@ -10,8 +10,8 @@ lantern — live plan viewer for your terminal workflow
   lantern close [file|repo]         close one tab, or the whole viewer when nothing is given
   lantern switch <file|index|name>  show another open tab
   lantern window [--width N] [--height N] [--x N] [--y N] [--center] [--minimize|--restore|--fullscreen]
-                 [--zoom in|out|reset|125%]
-                                    resize / move / zoom Lantern's own window (x,y from top-left of the screen)
+                 [--zoom in|out|reset|125%] [--theme <id>]
+                                    resize / move / zoom / recolor Lantern's own window (x,y from top-left of the screen)
   lantern goto <target> [--file F] [--focus]
                                     scroll the viewer to a heading, text snippet or answer-box id
                                     (in a review: a file path, or part of one)
@@ -82,6 +82,7 @@ case "window":
         if let v = opt("--" + k) { guard let n = Int(v) else { die("--\(k) needs a number") }; req[k] = n }
     }
     if let z = opt("--zoom") { req["zoom"] = z }
+    if let t = opt("--theme") { req["theme"] = t }
     if flag("--center") { req["center"] = true }
     for s in ["minimize", "restore", "fullscreen"] where flag("--" + s) { req["state"] = s }
     finish(Client.request(req, launch: false))
